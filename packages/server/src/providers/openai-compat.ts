@@ -91,6 +91,24 @@ function buildBody(opts: ProviderCallOptions): ChatCompletionRequest {
   return body;
 }
 
+const ANON_MARKERS = new Set(["", "__anonymous__", "anonymous", "none"]);
+
+/** Build auth headers; omit Authorization for anonymous/free sandboxes. */
+export function buildUpstreamHeaders(
+  apiKey: string,
+  extra?: Record<string, string>,
+): Record<string, string> {
+  const headers: Record<string, string> = {
+    "content-type": "application/json",
+    ...extra,
+  };
+  const key = apiKey?.trim() ?? "";
+  if (!ANON_MARKERS.has(key.toLowerCase()) && key.length > 0) {
+    headers.authorization = `Bearer ${key}`;
+  }
+  return headers;
+}
+
 export async function chatCompletion(opts: ProviderCallOptions): Promise<ProviderCompletionResult> {
   if (opts.freeOnlyModelGuard && !opts.freeOnlyModelGuard(opts.model)) {
     throw new ProviderHttpError(
@@ -110,11 +128,7 @@ export async function chatCompletion(opts: ProviderCallOptions): Promise<Provide
   try {
     const res = await fetch(url, {
       method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${opts.apiKey}`,
-        ...opts.extraHeaders,
-      },
+      headers: buildUpstreamHeaders(opts.apiKey, opts.extraHeaders),
       body: JSON.stringify(buildBody({ ...opts, stream: false })),
       signal,
     });
@@ -176,10 +190,8 @@ export async function* streamChatCompletion(
     const res = await fetch(url, {
       method: "POST",
       headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${opts.apiKey}`,
+        ...buildUpstreamHeaders(opts.apiKey, opts.extraHeaders),
         accept: "text/event-stream",
-        ...opts.extraHeaders,
       },
       body: JSON.stringify(buildBody({ ...opts, stream: true })),
       signal,
@@ -238,10 +250,7 @@ export async function listModels(
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(url, {
-      headers: {
-        authorization: `Bearer ${apiKey}`,
-        ...extraHeaders,
-      },
+      headers: buildUpstreamHeaders(apiKey, extraHeaders),
       signal: controller.signal,
     });
     if (!res.ok) {

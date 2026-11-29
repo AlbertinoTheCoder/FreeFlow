@@ -75,17 +75,27 @@ Gateway default: `http://127.0.0.1:8787`
 
 ## Supported providers
 
-| Provider | Integration | freeOnly default |
-| --- | --- | --- |
-| Google Gemini | Yes | Allowed |
-| Groq | Yes | Allowed |
-| OpenRouter (`:free`) | Yes | Allowed |
-| NVIDIA NIM | Yes | Allowed |
-| Cerebras | Yes | Blocked (no permanent free tier) |
-| Mistral | Yes | Blocked by default |
-| Hugging Face | Yes | Blocked by default |
-| Custom OpenAI-compatible | Yes | Allowed |
-| GitHub Models | **Not supported** | Retired 2026-07-30 |
+### Free-capable (allowed with freeOnly on)
+
+| Provider | Notes |
+| --- | --- |
+| Google Gemini | Free tier per project/model |
+| Groq | Free plan RPM/RPD/TPM/TPD |
+| OpenRouter | `:free` / `openrouter/free` only |
+| NVIDIA NIM | Free hosted endpoints (eval) |
+| SambaNova | Free while no payment method linked |
+| Cohere | Trial keys (eval only, not production) |
+| Cloudflare Workers AI | 10k Neurons/day — needs Account ID + API token |
+| OVHcloud AI Endpoints | Anonymous 2 RPM/IP/model (no key) |
+| SiliconFlow | Free model filter only |
+| Z.AI (GLM) | `*flash*` $0 models only |
+| Custom OpenAI-compatible | Local Ollama / LM Studio / vLLM etc. |
+
+### Available but blocked by freeOnly by default
+
+Cerebras, Mistral, Hugging Face, Fireworks (trial/prepaid) — enable only if you accept possible charges.
+
+GitHub Models is **retired** (2026-07-30) and not integrated.
 
 Limits are read from live APIs / response headers — FreeFlow does not hardcode fake quotas.
 

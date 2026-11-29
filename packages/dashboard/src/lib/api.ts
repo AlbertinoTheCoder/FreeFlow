@@ -23,6 +23,8 @@ export interface Overview {
     freeTierNotes: string;
     keyUrl: string;
     docsUrl?: string;
+    allowsAnonymous?: boolean;
+    requiresAccountId?: boolean;
   }>;
   models: Array<{
     id: string;

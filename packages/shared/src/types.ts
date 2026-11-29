@@ -1,22 +1,15 @@
 /** Shared types for FreeFlow gateway and dashboard. */
 
-export type ProviderId =
-  | "gemini"
-  | "groq"
-  | "openrouter"
-  | "cerebras"
-  | "mistral"
-  | "huggingface"
-  | "nvidia"
-  | "custom";
+/** Provider ids are stringly-typed so new free providers can be added without churn. */
+export type ProviderId = string;
 
 export interface ProviderDefinition {
   id: ProviderId;
   name: string;
-  /** OpenAI-compatible base URL (no trailing slash). */
+  /** OpenAI-compatible base URL (no trailing slash). May include {ACCOUNT_ID}. */
   baseUrl: string;
   /** Auth header style. */
-  authHeader: "bearer" | "x-api-key";
+  authHeader: "bearer" | "x-api-key" | "none";
   docsUrl: string;
   keyUrl: string;
   /** When true, only models matching freeModelFilter are used if freeOnly is on. */
@@ -29,6 +22,12 @@ export interface ProviderDefinition {
   supportsModelList: boolean;
   /** If set, only include model ids matching this regex when freeOnly. */
   freeModelFilter?: string;
+  /** Allow connecting with no API key (anonymous free sandboxes). */
+  allowsAnonymous?: boolean;
+  /** Cloudflare-style: user must supply account id to build the base URL. */
+  requiresAccountId?: boolean;
+  /** Seed models when /models is empty or unsupported (verified catalog snapshots). */
+  seedModels?: Array<{ id: string; displayName?: string; isFree?: boolean }>;
 }
 
 export interface ChatMessage {

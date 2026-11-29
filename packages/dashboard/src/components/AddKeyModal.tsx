@@ -15,6 +15,7 @@ export function AddKeyModal({
   const [providerId, setProviderId] = useState<string>("groq");
   const [apiKey, setApiKey] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
+  const [accountId, setAccountId] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -23,6 +24,9 @@ export function AddKeyModal({
     () => overview.providers.find((p) => p.id === providerId),
     [overview.providers, providerId],
   );
+
+  const freeProviders = overview.providers.filter((p) => p.supportsFreeOnly);
+  const otherProviders = overview.providers.filter((p) => !p.supportsFreeOnly);
 
   if (!open) return null;
 
@@ -39,18 +43,23 @@ export function AddKeyModal({
         sample?: string[];
         note?: string;
         latencyMs?: number;
+        anonymous?: boolean;
       }>(`/api/providers/${providerId}/connect`, {
         method: "POST",
         body: JSON.stringify({
-          apiKey,
-          baseUrl: providerId === "custom" ? baseUrl : undefined,
+          apiKey: apiKey.trim() || undefined,
+          baseUrl:
+            providerId === "custom" || baseUrl.trim()
+              ? baseUrl.trim() || undefined
+              : undefined,
+          accountId: accountId.trim() || undefined,
         }),
       });
       if (!res.ok) {
         setError(res.error || res.note || "Connection failed");
       } else {
         setResult(
-          `Connected in ${res.latencyMs}ms · ${res.discovered ?? res.modelCount} models routed\n${(res.sample || []).join("\n")}\n${res.note || ""}`,
+          `Connected in ${res.latencyMs}ms · ${res.discovered ?? res.modelCount} models\n${(res.sample || []).join("\n")}\n${res.note || ""}`,
         );
         setApiKey("");
         await onDone();
@@ -61,6 +70,15 @@ export function AddKeyModal({
       setBusy(false);
     }
   }
+
+  const canConnect =
+    providerId === "custom"
+      ? Boolean(baseUrl.trim() && (apiKey.trim() || provider?.allowsAnonymous))
+      : provider?.allowsAnonymous
+        ? true
+        : provider?.requiresAccountId
+          ? Boolean(apiKey.trim() && accountId.trim())
+          : Boolean(apiKey.trim());
 
   return (
     <div className="modal-backdrop" onClick={onClose} role="presentation">
@@ -78,19 +96,35 @@ export function AddKeyModal({
         </div>
 
         <p className="muted">
-          Select a provider, paste your key, and FreeFlow will validate it, discover models, and
-          configure routing. Keys are encrypted at rest.
+          FreeFlow stacks many free-capable providers. Pick one, paste a key (or use anonymous where
+          supported), and Connect — keys are encrypted at rest.
         </p>
 
         <label className="field">
-          <span>Provider</span>
-          <select value={providerId} onChange={(e) => setProviderId(e.target.value)}>
-            {overview.providers.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-                {p.supportsFreeOnly ? "" : " (not free-default)"}
-              </option>
-            ))}
+          <span>Provider ({freeProviders.length} free-capable)</span>
+          <select
+            value={providerId}
+            onChange={(e) => {
+              setProviderId(e.target.value);
+              setResult(null);
+              setError(null);
+            }}
+          >
+            <optgroup label="Free-capable (freeOnly)">
+              {freeProviders.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                  {p.allowsAnonymous ? " · anonymous OK" : ""}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Not free-default (blocked by freeOnly)">
+              {otherProviders.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </optgroup>
           </select>
         </label>
 
@@ -104,16 +138,28 @@ export function AddKeyModal({
           <div className="callout">
             <p>{provider.freeTierNotes}</p>
             <div className="row">
-              <a className="btn" href={provider.keyUrl} target="_blank" rel="noreferrer">
-                Open key page
-              </a>
+              {provider.keyUrl ? (
+                <a className="btn" href={provider.keyUrl} target="_blank" rel="noreferrer">
+                  Open key page
+                </a>
+              ) : null}
               {!provider.supportsFreeOnly && (
-                <span className="badge warn-badge" title="Disabled while freeOnly is on">
-                  Blocked by freeOnly by default
-                </span>
+                <span className="badge warn-badge">Blocked by freeOnly by default</span>
               )}
             </div>
           </div>
+        )}
+
+        {provider?.requiresAccountId && (
+          <label className="field">
+            <span>Cloudflare Account ID</span>
+            <input
+              value={accountId}
+              onChange={(e) => setAccountId(e.target.value)}
+              placeholder="From Cloudflare dashboard URL / Workers AI"
+              autoComplete="off"
+            />
+          </label>
         )}
 
         {providerId === "custom" && (
@@ -128,13 +174,20 @@ export function AddKeyModal({
         )}
 
         <label className="field">
-          <span>API key</span>
+          <span>
+            API key
+            {provider?.allowsAnonymous ? " (optional — leave empty for anonymous)" : ""}
+          </span>
           <input
             type="password"
             autoComplete="off"
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
-            placeholder="Paste key — never shared outside this provider"
+            placeholder={
+              provider?.allowsAnonymous
+                ? "Leave empty for anonymous free sandbox"
+                : "Paste key — never shared outside this provider"
+            }
           />
         </label>
 
@@ -147,7 +200,7 @@ export function AddKeyModal({
           </button>
           <button
             className="btn primary"
-            disabled={busy || !apiKey.trim() || (providerId === "custom" && !baseUrl.trim())}
+            disabled={busy || !canConnect}
             onClick={() => void connect()}
           >
             {busy ? "Connecting…" : "Connect"}

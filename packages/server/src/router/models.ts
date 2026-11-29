@@ -164,30 +164,35 @@ export function getProviderKey(providerId: string): {
   };
 }
 
-export async function refreshProviderModels(providerId: ProviderId): Promise<number> {
+function inferIsFree(providerId: ProviderId, modelId: string): boolean | null {
   const def = PROVIDER_DEFINITIONS[providerId];
-  if (!def || !def.supportsModelList) return 0;
-  const key = getProviderKey(providerId);
-  if (!key?.enabled) return 0;
-  if (!providerAllowsFreeOnly(providerId) && isFreeOnly()) return 0;
+  if (!def) return null;
+  if (providerId === "openrouter") {
+    return /:free$/i.test(modelId) || modelId === "openrouter/free";
+  }
+  if (def.freeModelFilter) {
+    try {
+      return new RegExp(def.freeModelFilter, "i").test(modelId);
+    } catch {
+      return null;
+    }
+  }
+  if (def.supportsFreeOnly) return true;
+  return null;
+}
 
-  const baseUrl = key.baseUrlOverride || def.baseUrl;
-  if (!baseUrl) return 0;
-
-  const models = await listModels(baseUrl, key.apiKey, def.extraHeaders);
+function seedProviderModels(providerId: ProviderId): number {
+  const def = PROVIDER_DEFINITIONS[providerId];
+  if (!def?.seedModels?.length) return 0;
   let count = 0;
-  for (const m of models) {
-    const isFree =
-      providerId === "openrouter"
-        ? /:free$/i.test(m.id) || m.id === "openrouter/free"
-        : null;
-    if (!modelPassesFreeFilter(providerId, m.id, isFree)) continue;
-    const id = `${providerId}/${m.id}`;
+  for (const seed of def.seedModels) {
+    const isFree = seed.isFree ?? inferIsFree(providerId, seed.id);
+    if (!modelPassesFreeFilter(providerId, seed.id, isFree)) continue;
     upsertModel({
-      id,
+      id: `${providerId}/${seed.id}`,
       providerId,
-      upstreamId: m.id,
-      displayName: m.id,
+      upstreamId: seed.id,
+      displayName: seed.displayName ?? seed.id,
       contextLength: null,
       supportsTools: null,
       isFree,
@@ -195,6 +200,59 @@ export async function refreshProviderModels(providerId: ProviderId): Promise<num
     count += 1;
   }
   return count;
+}
+
+export async function refreshProviderModels(providerId: ProviderId): Promise<number> {
+  const def = PROVIDER_DEFINITIONS[providerId];
+  if (!def) return 0;
+  const key = getProviderKey(providerId);
+  if (!key?.enabled) return 0;
+  if (!providerAllowsFreeOnly(providerId) && isFreeOnly()) return 0;
+
+  const baseUrl = key.baseUrlOverride || def.baseUrl;
+  if (!baseUrl || baseUrl.includes("{ACCOUNT_ID}")) return seedProviderModels(providerId);
+
+  let count = 0;
+  if (def.supportsModelList) {
+    try {
+      const models = await listModels(baseUrl, key.apiKey, def.extraHeaders);
+      for (const m of models) {
+        const isFree = inferIsFree(providerId, m.id);
+        if (!modelPassesFreeFilter(providerId, m.id, isFree)) continue;
+        upsertModel({
+          id: `${providerId}/${m.id}`,
+          providerId,
+          upstreamId: m.id,
+          displayName: m.id,
+          contextLength: null,
+          supportsTools: null,
+          isFree,
+        });
+        count += 1;
+      }
+    } catch {
+      // Fall through to seeds — some free sandboxes omit /models.
+    }
+  }
+
+  if (count === 0) count = seedProviderModels(providerId);
+  return count;
+}
+
+export function resolveProviderBaseUrl(
+  providerId: ProviderId,
+  opts?: { accountId?: string; baseUrlOverride?: string | null },
+): string {
+  const def = PROVIDER_DEFINITIONS[providerId];
+  if (!def) return "";
+  if (opts?.baseUrlOverride?.trim()) return opts.baseUrlOverride.trim().replace(/\/$/, "");
+  let url = def.baseUrl;
+  if (def.requiresAccountId) {
+    const accountId = opts?.accountId?.trim();
+    if (!accountId) throw new Error("Cloudflare Workers AI requires your Account ID");
+    url = url.replace("{ACCOUNT_ID}", accountId);
+  }
+  return url.replace(/\/$/, "");
 }
 
 export function setModelPriorities(orderedIds: string[]): void {

@@ -11,6 +11,7 @@ import {
   getAnthropicModelMap,
   listStoredModels,
   refreshProviderModels,
+  resolveProviderBaseUrl,
   setAnthropicModelMap,
   setModelPriorities,
   upsertModel,
@@ -36,22 +37,29 @@ import {
 export const adminRoutes = new Hono();
 
 adminRoutes.get("/overview", (c) => {
-  const providers = Object.values(PROVIDER_DEFINITIONS).map((def) => {
-    const row = getDb()
-      .prepare("SELECT enabled FROM provider_keys WHERE provider_id = ?")
-      .get(def.id) as { enabled: number } | undefined;
-    return {
-      id: def.id,
-      name: def.name,
-      configured: Boolean(row),
-      enabled: row ? row.enabled === 1 : false,
-      supportsFreeOnly: def.supportsFreeOnly,
-      freeTierNotes: def.freeTierNotes,
-      docsUrl: def.docsUrl,
-      keyUrl: def.keyUrl,
-      verifiedIntegration: true,
-    };
-  });
+  const providers = Object.values(PROVIDER_DEFINITIONS)
+    .map((def) => {
+      const row = getDb()
+        .prepare("SELECT enabled FROM provider_keys WHERE provider_id = ?")
+        .get(def.id) as { enabled: number } | undefined;
+      return {
+        id: def.id,
+        name: def.name,
+        configured: Boolean(row),
+        enabled: row ? row.enabled === 1 : false,
+        supportsFreeOnly: def.supportsFreeOnly,
+        freeTierNotes: def.freeTierNotes,
+        docsUrl: def.docsUrl,
+        keyUrl: def.keyUrl,
+        verifiedIntegration: true,
+        allowsAnonymous: Boolean(def.allowsAnonymous),
+        requiresAccountId: Boolean(def.requiresAccountId),
+      };
+    })
+    .sort((a, b) => {
+      if (a.supportsFreeOnly !== b.supportsFreeOnly) return a.supportsFreeOnly ? -1 : 1;
+      return a.name.localeCompare(b.name);
+    });
 
   const recent = getDb()
     .prepare(
@@ -281,23 +289,40 @@ adminRoutes.post("/claude/launch", async (c) => {
 adminRoutes.post("/providers/:id/connect", async (c) => {
   const id = c.req.param("id") as ProviderId;
   const def = PROVIDER_DEFINITIONS[id];
-  if (!def && id !== "custom") return c.json({ ok: false, error: "Unknown provider" }, 404);
+  if (!def) return c.json({ ok: false, error: "Unknown provider" }, 404);
 
   const body = (await c.req.json().catch(() => ({}))) as {
     apiKey?: string;
     baseUrl?: string;
+    accountId?: string;
     enabled?: boolean;
   };
-  if (!body.apiKey?.trim()) return c.json({ ok: false, error: "API key required" }, 400);
 
-  const baseUrl =
-    body.baseUrl?.trim() ||
-    (id === "custom" ? "" : def!.baseUrl);
-  if (!baseUrl) {
-    return c.json({ ok: false, error: "Custom providers require a base URL" }, 400);
+  const anonymous = Boolean(def.allowsAnonymous) && !body.apiKey?.trim();
+  if (!anonymous && !body.apiKey?.trim() && id !== "custom") {
+    return c.json({ ok: false, error: "API key required (or use anonymous mode if supported)" }, 400);
   }
 
-  // Validate URL — localhost or https only
+  let baseUrl = "";
+  try {
+    baseUrl =
+      id === "custom"
+        ? (body.baseUrl?.trim() || "")
+        : resolveProviderBaseUrl(id, {
+            accountId: body.accountId,
+            baseUrlOverride: body.baseUrl,
+          });
+  } catch (err) {
+    return c.json({
+      ok: false,
+      error: err instanceof Error ? err.message : String(err),
+    }, 400);
+  }
+
+  if (!baseUrl) {
+    return c.json({ ok: false, error: "Base URL required" }, 400);
+  }
+
   try {
     const u = new URL(baseUrl);
     if (!["http:", "https:"].includes(u.protocol)) {
@@ -313,6 +338,10 @@ adminRoutes.post("/providers/:id/connect", async (c) => {
     return c.json({ ok: false, error: "Invalid base URL" }, 400);
   }
 
+  const secretToStore = anonymous ? "__anonymous__" : body.apiKey!.trim();
+  const storeOverride =
+    id === "custom" || def.requiresAccountId || Boolean(body.baseUrl?.trim()) ? baseUrl : null;
+
   getDb()
     .prepare(
       `INSERT INTO provider_keys (provider_id, encrypted_key, base_url_override, enabled, updated_at)
@@ -323,21 +352,20 @@ adminRoutes.post("/providers/:id/connect", async (c) => {
          enabled = 1,
          updated_at = excluded.updated_at`,
     )
-    .run(
-      id,
-      encryptSecret(body.apiKey.trim()),
-      id === "custom" || body.baseUrl ? baseUrl : null,
-      new Date().toISOString(),
-    );
+    .run(id, encryptSecret(secretToStore), storeOverride, new Date().toISOString());
 
   const started = Date.now();
   try {
-    const models = await listModels(baseUrl, body.apiKey.trim(), def?.extraHeaders, 25_000);
+    let listed: { id: string }[] = [];
+    try {
+      listed = await listModels(baseUrl, secretToStore, def.extraHeaders, 25_000);
+    } catch {
+      listed = [];
+    }
+
     let discovered = 0;
-    if (id !== "custom") {
-      discovered = await refreshProviderModels(id);
-    } else {
-      for (const m of models.slice(0, 200)) {
+    if (id === "custom") {
+      for (const m of listed.slice(0, 200)) {
         discovered += 1;
         upsertModel({
           id: `custom/${m.id}`,
@@ -349,13 +377,26 @@ adminRoutes.post("/providers/:id/connect", async (c) => {
           isFree: true,
         });
       }
+    } else {
+      discovered = await refreshProviderModels(id);
     }
+
+    if (discovered === 0 && listed.length === 0 && !(def.seedModels?.length)) {
+      return c.json({
+        ok: false,
+        latencyMs: Date.now() - started,
+        saved: true,
+        error: "Connected but no models discovered. Check key / account id / freeOnly filters.",
+      });
+    }
+
     return c.json({
       ok: true,
       latencyMs: Date.now() - started,
-      modelCount: models.length,
+      modelCount: listed.length || discovered,
       discovered,
-      sample: models.slice(0, 8).map((m) => m.id),
+      sample: (listed.length ? listed : def.seedModels || []).slice(0, 8).map((m) => m.id),
+      anonymous,
       freeOnly: getSetting("free_only") !== "0",
       note:
         getSetting("free_only") !== "0"
@@ -368,7 +409,7 @@ adminRoutes.post("/providers/:id/connect", async (c) => {
       latencyMs: Date.now() - started,
       error: err instanceof Error ? err.message : String(err),
       saved: true,
-      note: "Key was saved encrypted, but validation/discovery failed. Check the key and endpoint.",
+      note: "Credentials were saved encrypted, but validation/discovery failed.",
     });
   }
 });
