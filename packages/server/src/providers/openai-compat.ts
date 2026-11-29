@@ -244,7 +244,7 @@ export async function listModels(
   apiKey: string,
   extraHeaders?: Record<string, string>,
   timeoutMs = 30_000,
-): Promise<{ id: string; created?: number; owned_by?: string }[]> {
+): Promise<Array<{ id: string; created?: number; owned_by?: string; [key: string]: unknown }>> {
   const url = `${baseUrl.replace(/\/$/, "")}/models`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -261,7 +261,9 @@ export async function listModels(
         text,
       );
     }
-    const json = (await res.json()) as { data?: Array<{ id: string; created?: number; owned_by?: string }> };
+    const json = (await res.json()) as {
+      data?: Array<{ id: string; created?: number; owned_by?: string; [key: string]: unknown }>;
+    };
     return json.data ?? [];
   } finally {
     clearTimeout(timer);

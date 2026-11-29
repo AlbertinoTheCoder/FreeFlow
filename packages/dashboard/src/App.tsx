@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { api, type Overview } from "./lib/api";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { api, tierBadgeLabel, type Overview } from "./lib/api";
 import { AddKeyModal } from "./components/AddKeyModal";
 import { IntegrationsPage } from "./pages/IntegrationsPage";
 import { ClaudeCodePage } from "./pages/ClaudeCodePage";
@@ -21,6 +21,7 @@ export function App() {
   const [addOpen, setAddOpen] = useState(false);
   const [dragId, setDragId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [modelFilter, setModelFilter] = useState<"all" | "coding" | "tools" | "retired">("all");
 
   const refresh = useCallback(async () => {
     try {
@@ -64,6 +65,21 @@ export function App() {
   }
 
   const gatewayUp = !error && overview != null;
+
+  const filteredModels = useMemo(() => {
+    if (!overview) return [];
+    return overview.models.filter((m) => {
+      if (modelFilter === "retired") return Boolean(m.retiredAt);
+      if (m.retiredAt) return false;
+      if (modelFilter === "coding") return (m.codingScore ?? 0) >= 70;
+      if (modelFilter === "tools") return m.supportsTools === true;
+      return true;
+    });
+  }, [overview, modelFilter]);
+
+  const healthyConfigured = overview
+    ? overview.providers.filter((p) => p.configured && p.healthy === true).length
+    : 0;
 
   return (
     <div className="app">
@@ -133,20 +149,29 @@ export function App() {
                 </div>
               </div>
               <div className="stat">
+                <div className="stat-label">Healthy</div>
+                <div className="stat-value">{healthyConfigured}</div>
+              </div>
+              <div className="stat">
                 <div className="stat-label">Models</div>
-                <div className="stat-value">{overview.models.length}</div>
+                <div className="stat-value">
+                  {overview.models.filter((m) => !m.retiredAt).length}
+                </div>
               </div>
               <div className="stat">
-                <div className="stat-label">Cooldowns</div>
-                <div className="stat-value">{overview.cooldowns.length}</div>
-              </div>
-              <div className="stat">
-                <div className="stat-label">Bind</div>
-                <div className="stat-value mono" style={{ fontSize: "1rem" }}>
-                  {overview.config.host}:{overview.config.port}
+                <div className="stat-label">Catalog</div>
+                <div className="stat-value" style={{ fontSize: "1rem" }}>
+                  {overview.catalog?.total ?? overview.providers.length}
                 </div>
               </div>
             </div>
+            {overview.catalog && (
+              <p className="muted" style={{ marginTop: -8 }}>
+                Seed tiers — permanent {overview.catalog.counts.permanent} · community{" "}
+                {overview.catalog.counts.community} · trial {overview.catalog.counts.trial_credit} ·
+                paid {overview.catalog.counts.paid}
+              </p>
+            )}
             <div className="grid cols-2">
               <div className="panel">
                 <h2>Token usage (recorded only)</h2>
@@ -217,20 +242,47 @@ export function App() {
                 + Add API Key
               </button>
             </div>
+            <div className="row" style={{ marginBottom: 12 }}>
+              <button
+                className="btn"
+                onClick={() =>
+                  void api("/api/health/check", { method: "POST", body: "{}" }).then(() => {
+                    showToast("Health check finished");
+                    return refresh();
+                  })
+                }
+              >
+                Run health checks
+              </button>
+            </div>
             <div className="stack">
               {overview.providers.map((p) => (
                 <div className="panel" key={p.id}>
                   <div className="row" style={{ justifyContent: "space-between" }}>
                     <strong>{p.name}</strong>
-                    <span className={`badge dot ${p.configured ? "ok" : ""}`}>
-                      {p.configured ? "Connected" : "Not configured"}
-                    </span>
+                    <div className="row" style={{ gap: 6 }}>
+                      <span className="badge">{tierBadgeLabel(p.freeTierKind)}</span>
+                      <span className={`badge dot ${p.configured ? "ok" : ""}`}>
+                        {p.configured ? "Connected" : "Not configured"}
+                      </span>
+                      {p.configured && p.healthy === true ? (
+                        <span className="badge ok">
+                          healthy{p.lastLatencyMs != null ? ` · ${p.lastLatencyMs}ms` : ""}
+                        </span>
+                      ) : null}
+                      {p.configured && p.healthy === false ? (
+                        <span className="badge warn-badge">unhealthy</span>
+                      ) : null}
+                    </div>
                   </div>
                   <p className="muted">{p.freeTierNotes}</p>
+                  {p.lastError ? <p className="err muted">{p.lastError}</p> : null}
                   <div className="row">
-                    <a className="btn" href={p.keyUrl} target="_blank" rel="noreferrer">
-                      Get API key
-                    </a>
+                    {p.keyUrl ? (
+                      <a className="btn" href={p.keyUrl} target="_blank" rel="noreferrer">
+                        Open key console
+                      </a>
+                    ) : null}
                     <button
                       className="btn"
                       disabled={!p.configured}
@@ -241,6 +293,7 @@ export function App() {
                         }).then((r) => {
                           showToast("Provider test finished");
                           setToast(JSON.stringify(r));
+                          return refresh();
                         })
                       }
                     >
@@ -259,7 +312,7 @@ export function App() {
             <p className="lead">
               Drag to set fallback priority. With freeOnly on, paid routes are never selected silently.
             </p>
-            <div className="row" style={{ marginBottom: 16 }}>
+            <div className="row" style={{ marginBottom: 16, flexWrap: "wrap", gap: 8 }}>
               <button
                 className="btn primary"
                 onClick={() =>
@@ -268,16 +321,32 @@ export function App() {
               >
                 Refresh catalogs
               </button>
+              {(
+                [
+                  ["all", "All active"],
+                  ["coding", "Coding-capable"],
+                  ["tools", "Tools"],
+                  ["retired", "Retired"],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  className={`btn ${modelFilter === id ? "primary" : ""}`}
+                  onClick={() => setModelFilter(id)}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
             <div className="panel">
-              {overview.models.length === 0 ? (
-                <p className="muted">No models yet — add a free provider key first.</p>
+              {filteredModels.length === 0 ? (
+                <p className="muted">No models in this filter — add a free provider key first.</p>
               ) : (
-                overview.models.map((m) => (
+                filteredModels.map((m) => (
                   <div
                     key={m.id}
                     className="model-item"
-                    draggable
+                    draggable={!m.retiredAt}
                     onDragStart={() => setDragId(m.id)}
                     onDragOver={(e) => e.preventDefault()}
                     onDrop={() => void onDrop(m.id)}
@@ -288,6 +357,18 @@ export function App() {
                       <div className="muted">
                         priority {m.priority}
                         {m.isFree === true ? " · free" : m.isFree === false ? " · paid" : ""}
+                        {m.contextLength != null
+                          ? ` · ctx ${(m.contextLength / 1000).toFixed(0)}k`
+                          : ""}
+                        {m.supportsTools === true
+                          ? " · tools"
+                          : m.supportsTools === false
+                            ? " · no-tools"
+                            : ""}
+                        {m.supportsVision === true ? " · vision" : ""}
+                        {m.codingScore != null ? ` · coding ${m.codingScore}` : ""}
+                        {m.rateLimits?.rpm != null ? ` · ${m.rateLimits.rpm} rpm` : ""}
+                        {m.retiredAt ? " · RETIRED" : ""}
                       </div>
                     </div>
                     <span className="badge">{m.providerId}</span>

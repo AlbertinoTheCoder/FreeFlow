@@ -3,11 +3,14 @@ import { cors } from "hono/cors";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { listProviders } from "@freeflow/shared";
 import { messagesRoutes } from "./api/messages.js";
 import { chatRoutes } from "./api/chat.js";
 import { modelsRoutes } from "./api/models.js";
 import { adminRoutes } from "./api/admin.js";
 import { getSetting } from "./db/schema.js";
+
+const APP_VERSION = "0.1.0";
 
 export function createApp(): Hono {
   const app = new Hono();
@@ -36,7 +39,10 @@ export function createApp(): Hono {
     c.json({
       ok: true,
       name: "FreeFlow",
+      version: APP_VERSION,
       freeOnly: getSetting("free_only") !== "0",
+      // Desktop uses this to refuse reusing a stale pre-catalog gateway (~15 providers).
+      catalogProviders: listProviders({ includeRetired: true }).length,
     }),
   );
 
@@ -46,10 +52,12 @@ export function createApp(): Hono {
   app.route("/api", adminRoutes);
 
   const candidates = [
+    process.env.FREEFLOW_DASHBOARD_DIR,
+    join(process.cwd(), "dashboard"),
     join(process.cwd(), "packages/dashboard/dist"),
     join(process.cwd(), "../dashboard/dist"),
     join(process.cwd(), "dist/dashboard"),
-  ];
+  ].filter((p): p is string => Boolean(p));
   const absoluteStatic = candidates.find((p) => existsSync(join(p, "index.html")));
 
   if (absoluteStatic) {

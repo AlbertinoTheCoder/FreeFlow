@@ -3,6 +3,19 @@
 /** Provider ids are stringly-typed so new free providers can be added without churn. */
 export type ProviderId = string;
 
+export type FreeTierKind = "permanent" | "community" | "trial_credit" | "paid";
+
+export type ToolCallingSupport = "yes" | "partial" | "unknown" | "no";
+
+export type ProviderModality = "chat" | "vision" | "embeddings" | "audio" | "image";
+
+export interface RateLimitDefaults {
+  rpm?: number;
+  rpd?: number;
+  tpm?: number;
+  tpd?: number;
+}
+
 export interface ProviderDefinition {
   id: ProviderId;
   name: string;
@@ -14,6 +27,8 @@ export interface ProviderDefinition {
   keyUrl: string;
   /** When true, only models matching freeModelFilter are used if freeOnly is on. */
   supportsFreeOnly: boolean;
+  /** Honest free-tier classification — freeOnly allows permanent | community only. */
+  freeTierKind: FreeTierKind;
   /** Notes shown in dashboard — never claim false free tiers. */
   freeTierNotes: string;
   /** Extra request headers (static). */
@@ -27,7 +42,22 @@ export interface ProviderDefinition {
   /** Cloudflare-style: user must supply account id to build the base URL. */
   requiresAccountId?: boolean;
   /** Seed models when /models is empty or unsupported (verified catalog snapshots). */
-  seedModels?: Array<{ id: string; displayName?: string; isFree?: boolean }>;
+  seedModels?: Array<{
+    id: string;
+    displayName?: string;
+    isFree?: boolean;
+    contextLength?: number;
+    supportsTools?: boolean;
+    supportsVision?: boolean;
+  }>;
+  modalities?: ProviderModality[];
+  /** ISO date when FreeFlow last verified docs/ToS for this entry. */
+  verifiedAt?: string;
+  retired?: boolean;
+  /** Lower = preferred for agentic coding routing (1–100). */
+  codingPriority?: number;
+  defaultRateLimits?: RateLimitDefaults;
+  toolCalling?: ToolCallingSupport;
 }
 
 export interface ChatMessage {
@@ -107,10 +137,17 @@ export interface ModelInfo {
   displayName: string;
   contextLength: number | null;
   supportsTools: boolean | null;
+  supportsVision: boolean | null;
   supportsStreaming: boolean;
   isFree: boolean | null;
   priority: number;
   enabled: boolean;
+  codingScore: number | null;
+  freeTierKind: FreeTierKind | null;
+  rateLimits: RateLimitDefaults | null;
+  retiredAt: string | null;
+  lastSeenAt: string | null;
+  source: "seed" | "upstream" | "catalog" | null;
 }
 
 export interface RequestLogEntry {

@@ -1,5 +1,18 @@
 import { useMemo, useState } from "react";
-import { api, RETIRED_PROVIDERS, type Overview } from "../lib/api";
+import { api, RETIRED_PROVIDERS, tierBadgeLabel, type FreeTierKind, type Overview } from "../lib/api";
+
+function TierBadge({ kind }: { kind?: FreeTierKind | null }) {
+  const label = tierBadgeLabel(kind);
+  const cls =
+    kind === "permanent"
+      ? "ok"
+      : kind === "community"
+        ? ""
+        : kind === "trial_credit"
+          ? "warn-badge"
+          : "warn-badge";
+  return <span className={`badge ${cls}`}>{label}</span>;
+}
 
 export function AddKeyModal({
   overview,
@@ -25,8 +38,16 @@ export function AddKeyModal({
     [overview.providers, providerId],
   );
 
-  const freeProviders = overview.providers.filter((p) => p.supportsFreeOnly);
-  const otherProviders = overview.providers.filter((p) => !p.supportsFreeOnly);
+  const permanent = overview.providers.filter((p) => p.freeTierKind === "permanent");
+  const community = overview.providers.filter((p) => p.freeTierKind === "community");
+  const trial = overview.providers.filter((p) => p.freeTierKind === "trial_credit");
+  const paid = overview.providers.filter(
+    (p) => p.freeTierKind === "paid" || (!p.freeTierKind && !p.supportsFreeOnly),
+  );
+  // Legacy fallback if freeTierKind missing
+  const freeLegacy = overview.providers.filter(
+    (p) => p.supportsFreeOnly && !p.freeTierKind && p.id !== "custom",
+  );
 
   if (!open) return null;
 
@@ -83,6 +104,9 @@ export function AddKeyModal({
           ? Boolean(apiKey.trim() && accountId.trim())
           : Boolean(apiKey.trim()));
 
+  const freeCount =
+    permanent.length + community.length + (freeLegacy.length ? freeLegacy.length : 0);
+
   return (
     <div className="modal-backdrop" onClick={onClose} role="presentation">
       <div
@@ -100,11 +124,12 @@ export function AddKeyModal({
 
         <p className="muted">
           FreeFlow stacks many free-capable providers. Pick one, paste a key (or use anonymous where
-          supported), and Connect — keys are encrypted at rest.
+          supported), and Connect — keys are encrypted at rest. With freeOnly on, only{" "}
+          <strong>permanent</strong> and <strong>community</strong> tiers route.
         </p>
 
         <label className="field">
-          <span>Provider ({freeProviders.length} free-capable)</span>
+          <span>Provider ({freeCount} free-capable in freeOnly)</span>
           <select
             value={providerId}
             onChange={(e) => {
@@ -113,16 +138,35 @@ export function AddKeyModal({
               setError(null);
             }}
           >
-            <optgroup label="Free-capable (freeOnly)">
-              {freeProviders.map((p) => (
+            <optgroup label="Permanent free">
+              {permanent.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
                   {p.allowsAnonymous ? " · anonymous OK" : ""}
                 </option>
               ))}
+              {freeLegacy.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
             </optgroup>
-            <optgroup label="Not free-default (blocked by freeOnly)">
-              {otherProviders.map((p) => (
+            <optgroup label="Community gateways">
+              {community.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Trial credit (blocked by freeOnly)">
+              {trial.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Paid (blocked by freeOnly)">
+              {paid.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
                 </option>
@@ -146,16 +190,33 @@ export function AddKeyModal({
 
         {provider && (
           <div className="callout">
+            <div className="row" style={{ marginBottom: 8, gap: 8 }}>
+              <TierBadge kind={provider.freeTierKind} />
+              {provider.toolCalling && provider.toolCalling !== "unknown" ? (
+                <span className="badge">tools: {provider.toolCalling}</span>
+              ) : null}
+              {provider.healthy === true ? (
+                <span className="badge ok">healthy</span>
+              ) : provider.healthy === false ? (
+                <span className="badge warn-badge">unhealthy</span>
+              ) : null}
+            </div>
             <p>{provider.freeTierNotes}</p>
             <div className="row">
               {provider.keyUrl ? (
-                <a className="btn" href={provider.keyUrl} target="_blank" rel="noreferrer">
-                  Open key page
+                <a className="btn primary" href={provider.keyUrl} target="_blank" rel="noreferrer">
+                  Open key console
                 </a>
               ) : null}
-              {!provider.supportsFreeOnly && (
-                <span className="badge warn-badge">Blocked by freeOnly by default</span>
-              )}
+              {provider.docsUrl ? (
+                <a className="btn" href={provider.docsUrl} target="_blank" rel="noreferrer">
+                  Docs
+                </a>
+              ) : null}
+              {provider.freeTierKind !== "permanent" &&
+                provider.freeTierKind !== "community" && (
+                  <span className="badge warn-badge">Blocked by freeOnly by default</span>
+                )}
             </div>
           </div>
         )}

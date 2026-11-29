@@ -86,18 +86,84 @@ function ensureOsBackedMasterKey(): void {
   writeFileSync(dpapiPath, sealed);
 }
 
+/** Minimum seed size for a catalog-aware build (legacy hardcoded list was ~15). */
+const MIN_CATALOG_PROVIDERS = 50;
+
+type HealthPayload = {
+  ok?: boolean;
+  version?: string;
+  catalogProviders?: number;
+};
+
+async function readHealth(origin: string): Promise<HealthPayload | null> {
+  try {
+    const res = await fetch(`${origin}/health`);
+    if (!res.ok) return null;
+    return (await res.json()) as HealthPayload;
+  } catch {
+    return null;
+  }
+}
+
+/** Reuse only a live gateway that already exposes the expanded provider catalog. */
+function isCatalogAwareGateway(health: HealthPayload | null): boolean {
+  return (
+    Boolean(health?.ok) &&
+    typeof health?.catalogProviders === "number" &&
+    health.catalogProviders >= MIN_CATALOG_PROVIDERS
+  );
+}
+
 async function waitForHealth(origin: string, timeoutMs = 30_000): Promise<void> {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
-    try {
-      const res = await fetch(`${origin}/health`);
-      if (res.ok) return;
-    } catch {
-      /* retry */
-    }
+    const health = await readHealth(origin);
+    if (isCatalogAwareGateway(health)) return;
     await new Promise((r) => setTimeout(r, 200));
   }
   throw new Error("Gateway did not become healthy in time.");
+}
+
+/** Free localhost port so a stale/old FreeFlow gateway cannot shadow the new build. */
+async function freeGatewayPort(port: number): Promise<void> {
+  if (process.platform === "win32") {
+    try {
+      const out = await new Promise<string>((resolve) => {
+        const child = spawn("netstat", ["-ano"], { windowsHide: true });
+        let buf = "";
+        child.stdout?.on("data", (d) => {
+          buf += String(d);
+        });
+        child.on("close", () => resolve(buf));
+        child.on("error", () => resolve(""));
+      });
+      const pids = new Set<number>();
+      for (const line of out.split(/\r?\n/)) {
+        if (!line.includes(`:${port}`) || !line.includes("LISTENING")) continue;
+        const parts = line.trim().split(/\s+/);
+        const pid = Number(parts[parts.length - 1]);
+        if (pid > 0) pids.add(pid);
+      }
+      for (const pid of pids) {
+        spawn("taskkill", ["/pid", String(pid), "/T", "/F"], {
+          windowsHide: true,
+          stdio: "ignore",
+        });
+      }
+    } catch {
+      /* ignore */
+    }
+  } else {
+    try {
+      spawn("sh", ["-c", `fuser -k ${port}/tcp 2>/dev/null || true`], {
+        stdio: "ignore",
+      });
+    } catch {
+      /* ignore */
+    }
+  }
+  // Give the OS a moment to release the bind.
+  await new Promise((r) => setTimeout(r, 400));
 }
 
 function startGateway(): ChildProcess {
@@ -109,6 +175,16 @@ function startGateway(): ChildProcess {
 
   const repoRoot = join(__dirname, "..", "..", "..");
   const resourcesRoot = process.resourcesPath || dirname(entry);
+  const packagedCatalog = join(
+    resourcesRoot,
+    "node_modules",
+    "@freeflow",
+    "shared",
+    "dist",
+    "catalog",
+    "providers.json",
+  );
+  const packagedDashboard = join(resourcesRoot, "dashboard");
   const child = spawn(process.execPath, [entry], {
     cwd: existsSync(join(repoRoot, "package.json")) ? repoRoot : resourcesRoot,
     env: {
@@ -118,6 +194,10 @@ function startGateway(): ChildProcess {
       FREEFLOW_HOST: host,
       FREEFLOW_PORT: String(port),
       FREEFLOW_DESKTOP: "1",
+      ...(existsSync(packagedCatalog) ? { FREEFLOW_CATALOG_PATH: packagedCatalog } : {}),
+      ...(existsSync(packagedDashboard)
+        ? { FREEFLOW_DASHBOARD_DIR: packagedDashboard }
+        : {}),
       NODE_PATH: [
         join(resourcesRoot, "node_modules"),
         join(repoRoot, "node_modules"),
@@ -262,16 +342,21 @@ app.whenReady().then(async () => {
   });
 
   try {
-    // If a leftover gateway is already healthy on the port, reuse it.
-    let reuse = false;
-    try {
-      const res = await fetch(`${gatewayOrigin}/health`);
-      reuse = res.ok;
-    } catch {
-      reuse = false;
-    }
+    const port = Number(process.env.FREEFLOW_PORT || "8787");
+    gatewayOrigin = `http://127.0.0.1:${port}`;
 
-    if (!reuse) {
+    // Only reuse a leftover gateway if it already exposes the full catalog.
+    // Old builds (~15 hardcoded providers) must be replaced, not attached to.
+    const existing = await readHealth(gatewayOrigin);
+    if (!isCatalogAwareGateway(existing)) {
+      if (existing) {
+        console.log(
+          "[desktop] Replacing stale gateway on port",
+          port,
+          `(catalogProviders=${String(existing.catalogProviders ?? "missing")})`,
+        );
+      }
+      await freeGatewayPort(port);
       gatewayProc = startGateway();
       await waitForHealth(gatewayOrigin);
     }

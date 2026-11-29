@@ -1,0 +1,90 @@
+{
+  "updatedAt": "2026-11-29",
+  "hints": [
+    {
+      "providerId": "groq",
+      "modelId": "openai/gpt-oss-120b",
+      "contextLength": 131072,
+      "supportsTools": true,
+      "codingScore": 88
+    },
+    {
+      "providerId": "groq",
+      "modelId": "llama-3.3-70b-versatile",
+      "contextLength": 131072,
+      "supportsTools": true,
+      "codingScore": 72
+    },
+    {
+      "providerId": "groq",
+      "modelId": "qwen/qwen3.8-27b",
+      "contextLength": 131072,
+      "supportsTools": true,
+      "codingScore": 80
+    },
+    {
+      "providerId": "gemini",
+      "modelId": "gemini-2.5-flash",
+      "contextLength": 1048576,
+      "supportsTools": true,
+      "supportsVision": true,
+      "codingScore": 85
+    },
+    {
+      "providerId": "gemini",
+      "modelId": "gemini-2.5-flash-lite",
+      "contextLength": 1048576,
+      "supportsTools": true,
+      "supportsVision": true,
+      "codingScore": 78
+    },
+    {
+      "providerId": "openrouter",
+      "modelId": "*",
+      "supportsTools": true,
+      "codingScore": 70
+    },
+    {
+      "providerId": "zai",
+      "modelId": "glm-4.7-flash",
+      "contextLength": 128000,
+      "supportsTools": true,
+      "codingScore": 82
+    },
+    {
+      "providerId": "zai",
+      "modelId": "glm-4.5-flash",
+      "contextLength": 128000,
+      "supportsTools": true,
+      "codingScore": 80
+    },
+    {
+      "providerId": "mistral",
+      "modelId": "codestral-latest",
+      "contextLength": 256000,
+      "supportsTools": true,
+      "codingScore": 92
+    },
+    {
+      "providerId": "synap",
+      "modelId": "qwen3-coder-30b",
+      "contextLength": 98304,
+      "supportsTools": true,
+      "codingScore": 86
+    },
+    {
+      "providerId": "cloudflare",
+      "modelId": "@cf/qwen/qwen2.5-coder-32b-instruct",
+      "contextLength": 128000,
+      "supportsTools": true,
+      "codingScore": 84
+    },
+    {
+      "providerId": "sambanova",
+      "modelId": "gpt-oss-120b",
+      "contextLength": 131072,
+      "supportsTools": true,
+      "codingScore": 88
+    }
+  ]
+}

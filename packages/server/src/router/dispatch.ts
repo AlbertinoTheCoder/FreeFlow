@@ -1,5 +1,6 @@
 import {
   PROVIDER_DEFINITIONS,
+  getProvider,
   type ChatMessage,
   type ProviderId,
 } from "@freeflow/shared";
@@ -120,8 +121,8 @@ function buildCandidates(req: DispatchRequest): RouteCandidate[] {
     if (cool.cooling) continue;
     const key = getProviderKey(model.providerId);
     if (!key?.enabled) continue;
-    const def = PROVIDER_DEFINITIONS[model.providerId];
-    if (!def) continue;
+    const def = getProvider(model.providerId) ?? PROVIDER_DEFINITIONS[model.providerId];
+    if (!def || def.retired) continue;
     if (!modelPassesFreeFilter(model.providerId, model.upstreamId, model.isFree)) continue;
     const baseUrl = key.baseUrlOverride || def.baseUrl;
     if (!baseUrl) continue;

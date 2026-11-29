@@ -75,29 +75,50 @@ Gateway default: `http://127.0.0.1:8787`
 
 ## Supported providers
 
-### Free-capable (allowed with freeOnly on)
+FreeFlow ships its **own** seed catalog (`packages/shared/catalog/providers.json`) — **87** OpenAI-compatible chat provider definitions (verified 2026-11-29). There is **no** runtime dependency on FreeLLMAPI Premium or any third-party live catalog feed.
 
-| Provider | Notes |
+| freeTierKind | Count | freeOnly default |
+| --- | ---: | --- |
+| `permanent` | 24 | Allowed |
+| `community` | 32 | Allowed (community gateways — read each ToS) |
+| `trial_credit` | 26 | Blocked until you turn freeOnly off |
+| `paid` | 5 | Blocked until you turn freeOnly off |
+
+Optional catalog refresh: `POST /api/catalog/sync` pulls FreeFlow’s GitHub raw catalog only (never `freellmapi.co`). Offline installs keep the bundled seed.
+
+### Major permanent free providers (key links)
+
+| Provider | Key console |
 | --- | --- |
-| Google Gemini | Free tier per project/model |
-| Groq | Free plan RPM/RPD/TPM/TPD |
-| OpenRouter | `:free` / `openrouter/free` only |
-| NVIDIA NIM | Free hosted endpoints (eval) |
-| SambaNova | Free while no payment method linked |
-| Cohere | Trial keys (eval only, not production) |
-| Cloudflare Workers AI | 10k Neurons/day — needs Account ID + API token |
-| OVHcloud AI Endpoints | Anonymous 2 RPM/IP/model (no key) |
-| SiliconFlow | Free model filter only |
-| Z.AI (GLM) | `*flash*` $0 models only |
-| Custom OpenAI-compatible | Local Ollama / LM Studio / vLLM etc. |
+| Google Gemini | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) |
+| Groq | [console.groq.com/keys](https://console.groq.com/keys) |
+| OpenRouter (`:free`) | [openrouter.ai/keys](https://openrouter.ai/keys) |
+| NVIDIA NIM | [build.nvidia.com](https://build.nvidia.com/) |
+| SambaNova | [cloud.sambanova.ai](https://cloud.sambanova.ai/) |
+| Cohere (eval) | [dashboard.cohere.com/api-keys](https://dashboard.cohere.com/api-keys) |
+| Cloudflare Workers AI | [API tokens](https://dash.cloudflare.com/profile/api-tokens) (+ Account ID) |
+| OVHcloud AI Endpoints | Anonymous OK — [docs](https://www.ovhcloud.com/en/public-cloud/ai-endpoints/) |
+| SiliconFlow / Z.AI Flash | Free model filters only |
+| AI Horde / Kilo / Typhoon / SEA-LION / … | See **Add API Key** in the app |
 
-### Available but blocked by freeOnly by default
+### Community gateways
 
-Cerebras, Mistral, Hugging Face, Fireworks (trial/prepaid) — enable only if you accept possible charges.
+ElectronHub, Inferbase, Waterfall, Routeway, Requesty, FreeInference, and similar aggregators are labeled `community`. They can disappear or change ToS without notice — FreeFlow does not vouch for uptime or content policy.
 
-GitHub Models is **retired** (2026-07-30) and not integrated.
+### Trial / paid (blocked by freeOnly)
 
-Limits are read from live APIs / response headers — FreeFlow does not hardcode fake quotas.
+Cerebras, Fireworks, Hugging Face, Mistral, DeepInfra, Together, and other credit/prepaid endpoints stay in the registry so you can opt in deliberately.
+
+GitHub Models is **retired** (2026-07-30) and not integrated. ACLIDE is omitted (Responses API only — not chat completions). Search/audio/OCR-only APIs are excluded from the chat catalog.
+
+Limits are read from live APIs / response headers when available — FreeFlow does not invent fake quotas.
+
+### Discovery, health, coding priority
+
+- Model refresh stores context / tools / vision / rate-limit hints when upstream exposes them (plus seed hints).
+- Models missing from N consecutive refreshes are marked **retired** and dropped from routing.
+- Coding score boosts tool-capable, long-context, and known coding model ids for agentic fallbacks.
+- Periodic health checks probe configured providers; overview shows healthy / latency.
 
 ## Coding agents
 

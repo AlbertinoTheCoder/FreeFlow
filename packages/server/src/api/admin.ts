@@ -1,6 +1,9 @@
 import { Hono } from "hono";
 import {
   PROVIDER_DEFINITIONS,
+  listProviders,
+  getProvider,
+  providerCountByTier,
   type ProviderId,
   type AnthropicModelMap,
 } from "@freeflow/shared";
@@ -33,31 +36,51 @@ import {
   launchAgent,
   type AgentId,
 } from "../services/agents.js";
+import {
+  getProviderHealth,
+  runHealthChecks,
+  checkProviderHealth,
+} from "../services/health-checker.js";
+import { syncFreeFlowCatalog } from "../services/catalog-sync.js";
 
 export const adminRoutes = new Hono();
 
 adminRoutes.get("/overview", (c) => {
-  const providers = Object.values(PROVIDER_DEFINITIONS)
+  const healthMap = new Map(getProviderHealth().map((h) => [h.providerId, h]));
+  const providers = listProviders({ includeRetired: false })
     .map((def) => {
       const row = getDb()
         .prepare("SELECT enabled FROM provider_keys WHERE provider_id = ?")
         .get(def.id) as { enabled: number } | undefined;
+      const health = healthMap.get(def.id);
       return {
         id: def.id,
         name: def.name,
         configured: Boolean(row),
         enabled: row ? row.enabled === 1 : false,
         supportsFreeOnly: def.supportsFreeOnly,
+        freeTierKind: def.freeTierKind,
         freeTierNotes: def.freeTierNotes,
         docsUrl: def.docsUrl,
         keyUrl: def.keyUrl,
         verifiedIntegration: true,
         allowsAnonymous: Boolean(def.allowsAnonymous),
         requiresAccountId: Boolean(def.requiresAccountId),
+        codingPriority: def.codingPriority ?? null,
+        toolCalling: def.toolCalling ?? "unknown",
+        defaultRateLimits: def.defaultRateLimits ?? null,
+        healthy: health?.healthy ?? null,
+        lastLatencyMs: health?.latencyMs ?? null,
+        lastError: health?.lastError ?? null,
+        lastCheckedAt: health?.lastCheckedAt ?? null,
       };
     })
     .sort((a, b) => {
       if (a.supportsFreeOnly !== b.supportsFreeOnly) return a.supportsFreeOnly ? -1 : 1;
+      const kindOrder = { permanent: 0, community: 1, trial_credit: 2, paid: 3 } as const;
+      const ka = kindOrder[a.freeTierKind] ?? 9;
+      const kb = kindOrder[b.freeTierKind] ?? 9;
+      if (ka !== kb) return ka - kb;
       return a.name.localeCompare(b.name);
     });
 
@@ -78,7 +101,7 @@ adminRoutes.get("/overview", (c) => {
 
   return c.json({
     providers,
-    models: listStoredModels(),
+    models: listStoredModels({ includeRetired: true }),
     recentRequests: recent,
     tokenUsageDaily: usage,
     cooldowns: listActiveCooldowns(),
@@ -87,6 +110,11 @@ adminRoutes.get("/overview", (c) => {
       port: Number(getSetting("port")),
       freeOnly: getSetting("free_only") !== "0",
       maxFallbackAttempts: Number(getSetting("max_fallback_attempts")),
+    },
+    catalog: {
+      counts: providerCountByTier(),
+      total: listProviders({ includeRetired: true }).length,
+      lastSyncAt: getSetting("catalog_last_sync_at"),
     },
     anthropicMap: getAnthropicModelMap(),
     gatewayKeyPreview: maskKey(getGatewayKey()),
@@ -138,9 +166,32 @@ adminRoutes.put("/anthropic-map", async (c) => {
   return c.json(setAnthropicModelMap(body));
 });
 
+adminRoutes.get("/health/providers", (c) => {
+  return c.json({ providers: getProviderHealth() });
+});
+
+adminRoutes.post("/health/check", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as { providerId?: string };
+  if (body.providerId) {
+    const row = await checkProviderHealth(body.providerId);
+    return c.json({ providers: [row] });
+  }
+  const providers = await runHealthChecks();
+  return c.json({ providers });
+});
+
+adminRoutes.post("/catalog/sync", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as { url?: string };
+  if (body.url && /freellmapi/i.test(body.url)) {
+    return c.json({ ok: false, error: "FreeLLMAPI catalog URLs are not allowed" }, 400);
+  }
+  const result = await syncFreeFlowCatalog({ url: body.url });
+  return c.json(result, result.ok ? 200 : 502);
+});
+
 adminRoutes.put("/provider-keys/:id", async (c) => {
   const id = c.req.param("id") as ProviderId;
-  if (!PROVIDER_DEFINITIONS[id]) return c.json({ error: "Unknown provider" }, 404);
+  if (!getProvider(id) && !PROVIDER_DEFINITIONS[id]) return c.json({ error: "Unknown provider" }, 404);
   const body = await c.req.json<{
     apiKey?: string;
     baseUrl?: string | null;
@@ -189,7 +240,7 @@ adminRoutes.delete("/provider-keys/:id", (c) => {
 
 adminRoutes.post("/providers/:id/test", async (c) => {
   const id = c.req.param("id") as ProviderId;
-  const def = PROVIDER_DEFINITIONS[id];
+  const def = getProvider(id) ?? PROVIDER_DEFINITIONS[id];
   if (!def) return c.json({ ok: false, error: "Unknown provider" }, 404);
   const row = getDb()
     .prepare("SELECT encrypted_key, base_url_override FROM provider_keys WHERE provider_id = ?")
@@ -236,7 +287,7 @@ adminRoutes.post("/models/refresh", async (c) => {
   const body = (await c.req.json().catch(() => ({}))) as { providerId?: ProviderId };
   const ids = body.providerId
     ? [body.providerId]
-    : (Object.keys(PROVIDER_DEFINITIONS) as ProviderId[]);
+    : listProviders().map((p) => p.id);
   const results: Record<string, number | string> = {};
   for (const id of ids) {
     if (id === "custom") continue;
@@ -246,13 +297,13 @@ adminRoutes.post("/models/refresh", async (c) => {
       results[id] = err instanceof Error ? err.message : String(err);
     }
   }
-  return c.json({ results, models: listStoredModels() });
+  return c.json({ results, models: listStoredModels({ includeRetired: true }) });
 });
 
 adminRoutes.put("/models/priority", async (c) => {
   const body = await c.req.json<{ orderedIds: string[] }>();
   setModelPriorities(body.orderedIds ?? []);
-  return c.json({ models: listStoredModels() });
+  return c.json({ models: listStoredModels({ includeRetired: true }) });
 });
 
 adminRoutes.get("/logs", (c) => {
@@ -288,7 +339,7 @@ adminRoutes.post("/claude/launch", async (c) => {
 /** One-shot: save key → validate → discover models → enable routing. */
 adminRoutes.post("/providers/:id/connect", async (c) => {
   const id = c.req.param("id") as ProviderId;
-  const def = PROVIDER_DEFINITIONS[id];
+  const def = getProvider(id) ?? PROVIDER_DEFINITIONS[id];
   if (!def) return c.json({ ok: false, error: "Unknown provider" }, 404);
 
   const body = (await c.req.json().catch(() => ({}))) as {

@@ -1,0 +1,1841 @@
+{
+  "version": 1,
+  "updatedAt": "2026-11-29",
+  "sourceNotes": "FreeFlow-owned seed. FreeLLMAPI / freellmapihub / Free-LLM lists used as research candidates only — no runtime dependency.",
+  "providers": [
+    {
+      "modalities": [
+        "chat",
+        "vision"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "yes",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "gemini",
+      "name": "Google Gemini",
+      "baseUrl": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "docsUrl": "https://ai.google.dev/gemini-api/docs/openai",
+      "keyUrl": "https://aistudio.google.com/apikey",
+      "supportsFreeOnly": true,
+      "freeTierKind": "permanent",
+      "freeTierNotes": "Free tier per project/model (RPM/TPM/RPD). Exact limits are in Google AI Studio.",
+      "codingPriority": 10,
+      "defaultRateLimits": {
+        "rpm": 15,
+        "rpd": 500
+      }
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "yes",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "groq",
+      "name": "Groq",
+      "baseUrl": "https://api.groq.com/openai/v1",
+      "docsUrl": "https://console.groq.com/docs/openai",
+      "keyUrl": "https://console.groq.com/keys",
+      "supportsFreeOnly": true,
+      "freeTierKind": "permanent",
+      "freeTierNotes": "Free plan per organization and model (RPM/RPD/TPM/TPD). Console Limits page is authoritative.",
+      "codingPriority": 15,
+      "defaultRateLimits": {
+        "rpm": 30,
+        "rpd": 1000
+      }
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "partial",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "openrouter",
+      "name": "OpenRouter",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "docsUrl": "https://openrouter.ai/docs/guides/features/compatibility",
+      "keyUrl": "https://openrouter.ai/keys",
+      "supportsFreeOnly": true,
+      "freeTierKind": "permanent",
+      "freeTierNotes": "Use :free variants (or openrouter/free). Free variants: 20 RPM; 50 RPD (1000 RPD after $10 credits purchased all-time).",
+      "freeModelFilter": "(:free$|^openrouter/free$)",
+      "extraHeaders": {
+        "HTTP-Referer": "http://localhost:8787",
+        "X-Title": "FreeFlow"
+      },
+      "codingPriority": 20,
+      "defaultRateLimits": {
+        "rpm": 20,
+        "rpd": 50
+      }
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "yes",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "nvidia",
+      "name": "NVIDIA NIM",
+      "baseUrl": "https://integrate.api.nvidia.com/v1",
+      "docsUrl": "https://docs.api.nvidia.com/nim/",
+      "keyUrl": "https://build.nvidia.com/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "permanent",
+      "freeTierNotes": "Free hosted endpoints for prototyping (~40 RPM typical). Check each model page for Free Endpoint / EOL. Credits may apply for some models.",
+      "codingPriority": 25,
+      "defaultRateLimits": {
+        "rpm": 40
+      }
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "yes",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "sambanova",
+      "name": "SambaNova",
+      "baseUrl": "https://api.sambanova.ai/v1",
+      "docsUrl": "https://docs.sambanova.ai/docs/en/features/openai-compatibility",
+      "keyUrl": "https://cloud.sambanova.ai/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "permanent",
+      "freeTierNotes": "Free tier while no payment method is linked (per-model RPM/RPD/TPD). Preview/evaluation models only.",
+      "seedModels": [
+        {
+          "id": "gpt-oss-120b",
+          "isFree": true,
+          "contextLength": 131072,
+          "supportsTools": true
+        },
+        {
+          "id": "gemma-4-31B-it",
+          "isFree": true,
+          "contextLength": 131072,
+          "supportsTools": true
+        }
+      ],
+      "codingPriority": 30,
+      "defaultRateLimits": {
+        "rpm": 20,
+        "rpd": 20,
+        "tpd": 200000
+      }
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "yes",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "cohere",
+      "name": "Cohere",
+      "baseUrl": "https://api.cohere.ai/compatibility/v1",
+      "docsUrl": "https://docs.cohere.com/docs/compatibility-api",
+      "keyUrl": "https://dashboard.cohere.com/api-keys",
+      "supportsFreeOnly": true,
+      "freeTierKind": "permanent",
+      "freeTierNotes": "Trial keys are free (≈20 chat RPM, 1000 calls/month shared) for evaluation — not for production/commercial use per Cohere terms.",
+      "seedModels": [
+        {
+          "id": "command-a-03-2025",
+          "isFree": true,
+          "supportsTools": true
+        },
+        {
+          "id": "command-r-plus",
+          "isFree": true,
+          "supportsTools": true
+        },
+        {
+          "id": "command-r",
+          "isFree": true,
+          "supportsTools": true
+        },
+        {
+          "id": "command-r7b",
+          "isFree": true,
+          "supportsTools": true
+        }
+      ],
+      "codingPriority": 40,
+      "defaultRateLimits": {
+        "rpm": 20
+      }
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "partial",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "cloudflare",
+      "name": "Cloudflare Workers AI",
+      "baseUrl": "https://api.cloudflare.com/client/v4/accounts/{ACCOUNT_ID}/ai/v1",
+      "docsUrl": "https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/",
+      "keyUrl": "https://dash.cloudflare.com/profile/api-tokens",
+      "supportsFreeOnly": true,
+      "freeTierKind": "permanent",
+      "requiresAccountId": true,
+      "freeTierNotes": "10,000 Neurons/day free on Workers Free/Paid. Some frontier models require paid billing — FreeFlow cannot detect that per-model; prefer smaller open models.",
+      "seedModels": [
+        {
+          "id": "@cf/meta/llama-3.1-8b-instruct",
+          "isFree": true,
+          "contextLength": 128000,
+          "supportsTools": true
+        },
+        {
+          "id": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+          "isFree": true,
+          "contextLength": 128000,
+          "supportsTools": true
+        },
+        {
+          "id": "@cf/qwen/qwen2.5-coder-32b-instruct",
+          "isFree": true,
+          "contextLength": 128000,
+          "supportsTools": true
+        }
+      ],
+      "codingPriority": 35,
+      "defaultRateLimits": {
+        "rpm": 300
+      }
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "none",
+      "supportsModelList": true,
+      "toolCalling": "partial",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "ovh",
+      "name": "OVHcloud AI Endpoints",
+      "baseUrl": "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1",
+      "docsUrl": "https://docs.ovhcloud.com/en/guides/public-cloud/ai-machine-learning/ai-endpoints-getting-started",
+      "keyUrl": "https://www.ovhcloud.com/en/public-cloud/ai-endpoints/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "permanent",
+      "allowsAnonymous": true,
+      "freeTierNotes": "Anonymous: 2 req/min per IP per model (no key). API keys need a Public Cloud project with a payment method and are metered — leave key empty for free anonymous mode.",
+      "seedModels": [
+        {
+          "id": "gpt-oss-120b",
+          "isFree": true
+        },
+        {
+          "id": "gpt-oss-20b",
+          "isFree": true
+        },
+        {
+          "id": "Meta-Llama-3_3-70B-Instruct",
+          "isFree": true
+        },
+        {
+          "id": "mistral@latest",
+          "isFree": true
+        },
+        {
+          "id": "qwen@latest",
+          "isFree": true
+        }
+      ],
+      "codingPriority": 45,
+      "defaultRateLimits": {
+        "rpm": 2
+      }
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "partial",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "siliconflow",
+      "name": "SiliconFlow",
+      "baseUrl": "https://api.siliconflow.com/v1",
+      "docsUrl": "https://docs.siliconflow.com/",
+      "keyUrl": "https://cloud.siliconflow.com/account/ak",
+      "supportsFreeOnly": true,
+      "freeTierKind": "permanent",
+      "freeTierNotes": "Documents a free model list (e.g. Qwen2-7B, GLM-4-9B, Mistral-7B). freeOnly keeps only models matching the free filter; paid SiliconFlow models are excluded.",
+      "freeModelFilter": "(?i)(Qwen2-7B-Instruct|Qwen2-1\\.5B-Instruct|Qwen1\\.5-7B-Chat|glm-4-9b-chat|chatglm3-6b|internlm2_5-7b-chat|Mistral-7B-Instruct-v0\\.2)",
+      "seedModels": [
+        {
+          "id": "Qwen/Qwen2-7B-Instruct",
+          "isFree": true,
+          "supportsTools": true
+        },
+        {
+          "id": "Qwen/Qwen2-1.5B-Instruct",
+          "isFree": true
+        },
+        {
+          "id": "THUDM/glm-4-9b-chat",
+          "isFree": true
+        },
+        {
+          "id": "mistralai/Mistral-7B-Instruct-v0.2",
+          "isFree": true
+        }
+      ],
+      "codingPriority": 50
+    },
+    {
+      "modalities": [
+        "chat",
+        "vision"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "yes",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "zai",
+      "name": "Z.AI (GLM)",
+      "baseUrl": "https://api.z.ai/api/paas/v4",
+      "docsUrl": "https://docs.z.ai/guides/overview/quick-start",
+      "keyUrl": "https://z.ai/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "permanent",
+      "freeTierNotes": "Flash models are listed at $0 on Z.AI pricing (e.g. GLM-*-Flash). freeOnly keeps *flash* model ids only — do not enable paid GLM tiers here.",
+      "freeModelFilter": "(?i)flash",
+      "seedModels": [
+        {
+          "id": "glm-4.5-flash",
+          "isFree": true,
+          "contextLength": 128000,
+          "supportsTools": true
+        },
+        {
+          "id": "glm-4.6v-flash",
+          "isFree": true,
+          "supportsVision": true
+        },
+        {
+          "id": "glm-4.7-flash",
+          "isFree": true,
+          "contextLength": 128000,
+          "supportsTools": true
+        }
+      ],
+      "codingPriority": 18
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "fireworks",
+      "name": "Fireworks AI",
+      "baseUrl": "https://api.fireworks.ai/inference/v1",
+      "docsUrl": "https://docs.fireworks.ai/",
+      "keyUrl": "https://fireworks.ai/account/api-keys",
+      "supportsFreeOnly": false,
+      "freeTierKind": "trial_credit",
+      "freeTierNotes": "Typically a small starter credit then prepaid. Disabled by freeOnly by default to avoid surprise spend after credit exhaustion."
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "yes",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "cerebras",
+      "name": "Cerebras",
+      "baseUrl": "https://api.cerebras.ai/v1",
+      "docsUrl": "https://inference-docs.cerebras.ai/resources/openai",
+      "keyUrl": "https://cloud.cerebras.ai/",
+      "supportsFreeOnly": false,
+      "freeTierKind": "trial_credit",
+      "freeTierNotes": "No permanent free tier. New accounts may get a one-time $5 trial credit (payment method required).",
+      "codingPriority": 22
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "yes",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "mistral",
+      "name": "Mistral",
+      "baseUrl": "https://api.mistral.ai/v1",
+      "docsUrl": "https://docs.mistral.ai/resources/migration-guides",
+      "keyUrl": "https://console.mistral.ai/api-keys/",
+      "supportsFreeOnly": false,
+      "freeTierKind": "paid",
+      "freeTierNotes": "Free mode has limited/evaluation API access; full API usually needs billing. Disabled by freeOnly by default.",
+      "codingPriority": 28
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "huggingface",
+      "name": "Hugging Face",
+      "baseUrl": "https://router.huggingface.co/v1",
+      "docsUrl": "https://huggingface.co/docs/inference-providers",
+      "keyUrl": "https://huggingface.co/settings/tokens",
+      "supportsFreeOnly": false,
+      "freeTierKind": "paid",
+      "freeTierNotes": "Inference Providers is pay-as-you-go; PRO/Team may include credits. Disabled by freeOnly by default."
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "custom",
+      "name": "Custom OpenAI-compatible",
+      "baseUrl": "",
+      "docsUrl": "",
+      "keyUrl": "",
+      "supportsFreeOnly": true,
+      "freeTierKind": "permanent",
+      "freeTierNotes": "Point at any local or remote OpenAI-compatible endpoint (Ollama, LM Studio, vLLM, llama.cpp, etc.).",
+      "codingPriority": 5
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "aihorde",
+      "name": "AI Horde",
+      "baseUrl": "https://oai.aihorde.net/v1",
+      "docsUrl": "https://aihorde.net/",
+      "keyUrl": "https://aihorde.net/register",
+      "supportsFreeOnly": true,
+      "freeTierKind": "permanent",
+      "freeTierNotes": "Crowdsourced free generation. Anonymous key 0000000000 works at lowest priority; register for kudos. Variable latency.",
+      "allowsAnonymous": true,
+      "defaultRateLimits": {
+        "rpm": 90
+      },
+      "codingPriority": 80
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "kilo",
+      "name": "Kilo Gateway",
+      "baseUrl": "https://ai-gateway.kilo.ai/api/v1",
+      "docsUrl": "https://kilo.ai/docs/gateway/models-and-providers",
+      "keyUrl": "https://kilo.ai/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "permanent",
+      "freeTierNotes": "Free models (:free / kilo-auto/free) at no cost; callable anonymously ~200 req/hour/IP. freeOnly keeps :free ids.",
+      "freeModelFilter": "(:free$|kilo-auto/free)",
+      "allowsAnonymous": true,
+      "defaultRateLimits": {
+        "rpm": 20
+      },
+      "codingPriority": 32
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "typhoon",
+      "name": "Typhoon (OpenTyphoon)",
+      "baseUrl": "https://api.opentyphoon.ai/v1",
+      "docsUrl": "https://docs.opentyphoon.ai/",
+      "keyUrl": "https://opentyphoon.ai/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "permanent",
+      "freeTierNotes": "Research showcase API — Typhoon models at $0. ~5 RPS / 200 RPM on instruct models.",
+      "defaultRateLimits": {
+        "rpm": 200
+      },
+      "codingPriority": 55
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "sealion",
+      "name": "SEA-LION (AI Singapore)",
+      "baseUrl": "https://api.sea-lion.ai/v1",
+      "docsUrl": "https://docs.sea-lion.ai/guides/inferencing/api",
+      "keyUrl": "https://sea-lion.ai/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "permanent",
+      "freeTierNotes": "Free PoC API for SEA-LION models — 10 RPM. Evaluation use.",
+      "defaultRateLimits": {
+        "rpm": 10
+      },
+      "codingPriority": 60
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "plamo",
+      "name": "PLaMo (Preferred Networks)",
+      "baseUrl": "https://api.platform.preferredai.jp/v1",
+      "docsUrl": "https://plamo.preferredai.jp/api",
+      "keyUrl": "https://plamo.preferredai.jp/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "permanent",
+      "freeTierNotes": "Free plan at ¥0/token for PLaMo 3.x Prime / Fin Beta with rate limits (~100 RPM).",
+      "defaultRateLimits": {
+        "rpm": 100
+      },
+      "codingPriority": 58
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "meganova",
+      "name": "MegaNova AI",
+      "baseUrl": "https://api.meganova.ai/v1",
+      "docsUrl": "https://docs.meganova.ai/free-model-quota",
+      "keyUrl": "https://meganova.ai/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "permanent",
+      "freeTierNotes": "Tier 1 free registration: ~50 RPD per free-quota model, 60 RPM. No card.",
+      "defaultRateLimits": {
+        "rpm": 60,
+        "rpd": 50
+      },
+      "codingPriority": 52
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "aionlabs",
+      "name": "Aion Labs",
+      "baseUrl": "https://api.aionlabs.ai/v1",
+      "docsUrl": "https://www.aionlabs.ai/docs/rate-limits/",
+      "keyUrl": "https://www.aionlabs.ai/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "permanent",
+      "freeTierNotes": "Free tier ~15 RPM / 20K TPD. Card verification may be required but not charged for free tier.",
+      "defaultRateLimits": {
+        "rpm": 15,
+        "tpd": 20000
+      },
+      "codingPriority": 65
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "requesty",
+      "name": "Requesty",
+      "baseUrl": "https://router.requesty.ai/v1",
+      "docsUrl": "https://docs.requesty.ai/features/free-models",
+      "keyUrl": "https://requesty.ai/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "community",
+      "freeTierNotes": "Free plan: $0 free models, 20 RPM / 200 RPD org-wide. No card.",
+      "freeModelFilter": "(?i)(free|:free$)",
+      "defaultRateLimits": {
+        "rpm": 20,
+        "rpd": 200
+      },
+      "codingPriority": 38
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "gonkabroker",
+      "name": "Gonka Broker",
+      "baseUrl": "https://proxy.gonkabroker.com/v1",
+      "docsUrl": "https://gonkabroker.com/free-llm-api/",
+      "keyUrl": "https://gonkabroker.com/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "permanent",
+      "freeTierNotes": "≥1M tokens/month free catalogue allowance (open-weight chat). Fair-use rate limits.",
+      "defaultRateLimits": {
+        "tpd": 1000000
+      },
+      "codingPriority": 48
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "moark",
+      "name": "Moark (Gitee AI)",
+      "baseUrl": "https://api.moark.com/v1",
+      "docsUrl": "https://moark.com/docs/getting-started",
+      "keyUrl": "https://moark.com/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "permanent",
+      "freeTierNotes": "100 free API calls/day on free trial token (Model Square).",
+      "defaultRateLimits": {
+        "rpd": 100
+      },
+      "codingPriority": 70
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "yes",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "synap",
+      "name": "Synap by Linkrra",
+      "baseUrl": "https://synap402.com/v1",
+      "docsUrl": "https://synap402.com/free.html",
+      "keyUrl": "https://synap402.com/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "permanent",
+      "freeTierNotes": "Free qwen3-coder-30b tier: 10 RPM; 50 RPD / 100K TPD first 7 days then lower. No card.",
+      "defaultRateLimits": {
+        "rpm": 10,
+        "rpd": 50,
+        "tpd": 100000
+      },
+      "codingPriority": 42
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "experiential",
+      "name": "Experiential Labs",
+      "baseUrl": "https://api.experientiallabs.ai/v1",
+      "docsUrl": "https://www.experientiallabs.ai/pricing",
+      "keyUrl": "https://www.experientiallabs.ai/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "permanent",
+      "freeTierNotes": "Free plan ~1M tokens/day on listed free models after $1 refundable card verification.",
+      "defaultRateLimits": {
+        "rpm": 10,
+        "tpd": 1000000
+      },
+      "codingPriority": 36
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "modelscope",
+      "name": "ModelScope",
+      "baseUrl": "https://api-inference.modelscope.cn/v1",
+      "docsUrl": "https://www.modelscope.cn/docs/model-service/API-Inference/intro",
+      "keyUrl": "https://www.modelscope.cn/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "permanent",
+      "freeTierNotes": "Daily Magicubes quota (~250/day with Alibaba Cloud link). China-oriented; phone may be required.",
+      "codingPriority": 62
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "ibmwatsonx",
+      "name": "IBM watsonx.ai",
+      "baseUrl": "https://us-south.ml.cloud.ibm.com/ml/v1",
+      "docsUrl": "https://www.ibm.com/docs/en/watsonx/saas?topic=cloud-watsonxai-runtime-plans",
+      "keyUrl": "https://dataplatform.cloud.ibm.com/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "permanent",
+      "freeTierNotes": "Lite plan: ~300K tokens/month foundation model inference, 2 RPS. Card often required.",
+      "defaultRateLimits": {
+        "rpm": 120
+      },
+      "codingPriority": 72
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "electronhub",
+      "name": "ElectronHub",
+      "baseUrl": "https://api.electronhub.ai/v1",
+      "docsUrl": "https://docs.electronhub.ai/guides/openai-sdks",
+      "keyUrl": "https://electronhub.ai/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "community",
+      "freeTierNotes": "Community OpenAI-compat gateway (many models). Review ElectronHub ToS; availability fluctuates.",
+      "codingPriority": 75
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "inferbase",
+      "name": "Inferbase",
+      "baseUrl": "https://api.inferbase.ai/v1",
+      "docsUrl": "https://inferbase.ai/docs/api",
+      "keyUrl": "https://inferbase.ai/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "community",
+      "freeTierNotes": "Community router with managed free daily usage (~$0.50/day managed). Keys stay on your machine.",
+      "codingPriority": 76
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "waterfall",
+      "name": "Waterfall",
+      "baseUrl": "https://api.getwaterfall.org/api/v1",
+      "docsUrl": "https://getwaterfall.org/",
+      "keyUrl": "https://getwaterfall.org/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "community",
+      "freeTierNotes": "Community gateway with free_smart / -free model routes. Third-party routing risks — read Trust Center.",
+      "freeModelFilter": "(?i)(-free$|free_smart)",
+      "codingPriority": 77
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "routeway",
+      "name": "Routeway",
+      "baseUrl": "https://api.routeway.ai/v1",
+      "docsUrl": "https://routeway.ai/",
+      "keyUrl": "https://routeway.ai/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "community",
+      "freeTierNotes": "Community starter free plan on :free models (~5 RPM / 200 RPD). Email signup.",
+      "freeModelFilter": ":free$",
+      "codingPriority": 78
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "freeinference",
+      "name": "FreeInference",
+      "baseUrl": "https://freeinference.org/v1",
+      "docsUrl": "https://freeinference.dev/",
+      "keyUrl": "https://freeinference.org/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "community",
+      "freeTierNotes": "Community OpenAI-compat free inference gateway. Limits and catalog change often.",
+      "codingPriority": 79
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "grokified",
+      "name": "Grokified",
+      "baseUrl": "https://api.grokified.com/v1",
+      "docsUrl": "https://grokified.com/",
+      "keyUrl": "https://grokified.com/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "community",
+      "freeTierNotes": "Community OpenAI-compat gateway. Verify current free models and ToS before production.",
+      "codingPriority": 80
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "airforce",
+      "name": "Api.Airforce",
+      "baseUrl": "https://api.airforce/v1",
+      "docsUrl": "https://api.airforce/",
+      "keyUrl": "https://api.airforce/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "community",
+      "freeTierNotes": "Community OpenAI-compat endpoint. No SLA; treat as best-effort free capacity.",
+      "codingPriority": 81
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "anyapi",
+      "name": "AnyAPI",
+      "baseUrl": "https://api.anyapi.ai/v1",
+      "docsUrl": "https://anyapi.ai/",
+      "keyUrl": "https://anyapi.ai/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "community",
+      "freeTierNotes": "Community multi-model OpenAI-compat API. Check account free allowance.",
+      "codingPriority": 82
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "freemodel",
+      "name": "FreeModel",
+      "baseUrl": "https://freemodel.online/v1",
+      "docsUrl": "https://freemodel.online/",
+      "keyUrl": "https://freemodel.online/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "community",
+      "freeTierNotes": "Community free model gateway (OpenAI-compat + separate Anthropic path).",
+      "codingPriority": 83
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "inferaft",
+      "name": "Inferaft",
+      "baseUrl": "https://inferaft.com/v1",
+      "docsUrl": "https://inferaft.com/",
+      "keyUrl": "https://inferaft.com/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "community",
+      "freeTierNotes": "Community OpenAI-compat free inference. Availability varies.",
+      "codingPriority": 84
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "runcrate",
+      "name": "Runcrate",
+      "baseUrl": "https://api.runcrate.ai/v1",
+      "docsUrl": "https://runcrate.ai/",
+      "keyUrl": "https://runcrate.ai/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "community",
+      "freeTierNotes": "Community free inference OpenAI-compat API.",
+      "codingPriority": 85
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "aihubmix",
+      "name": "AIHubMix",
+      "baseUrl": "https://aihubmix.com/v1",
+      "docsUrl": "https://aihubmix.com/",
+      "keyUrl": "https://aihubmix.com/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "community",
+      "freeTierNotes": "Aggregator with free model subset. Prefer free-tagged models when freeOnly is on.",
+      "freeModelFilter": "(?i)free",
+      "codingPriority": 86
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "llmkiwi",
+      "name": "LLM.kiwi",
+      "baseUrl": "https://api.llm.kiwi/v1",
+      "docsUrl": "https://llm.kiwi/",
+      "keyUrl": "https://llm.kiwi/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "community",
+      "freeTierNotes": "Community OpenAI-compat gateway. Email signup; verify free quota in console.",
+      "codingPriority": 87
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "agnes",
+      "name": "Agnes AI",
+      "baseUrl": "https://apihub.agnes-ai.com/v1",
+      "docsUrl": "https://agnes-ai.com/",
+      "keyUrl": "https://agnes-ai.com/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "community",
+      "freeTierNotes": "Community / product free flash models via OpenAI-compat hub.",
+      "codingPriority": 88
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "arliai",
+      "name": "Arli AI",
+      "baseUrl": "https://api.arliai.com/v1",
+      "docsUrl": "https://arliai.com/",
+      "keyUrl": "https://arliai.com/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "community",
+      "freeTierNotes": "Community OpenAI-compat inference. Check free tier status in account.",
+      "codingPriority": 89
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "cheapllm",
+      "name": "CheapLLM",
+      "baseUrl": "https://cheapllm.shop/v1",
+      "docsUrl": "https://cheapllm.shop/",
+      "keyUrl": "https://cheapllm.shop/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "community",
+      "freeTierNotes": "Community low-cost/free OpenAI-compat shop endpoint.",
+      "codingPriority": 90
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "tokenharbor",
+      "name": "Token Harbor",
+      "baseUrl": "https://tokenharbor.ai/v1",
+      "docsUrl": "https://tokenharbor.ai/",
+      "keyUrl": "https://tokenharbor.ai/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "community",
+      "freeTierNotes": "Community OpenAI-compat gateway.",
+      "codingPriority": 91
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "iteracompute",
+      "name": "IteraCompute",
+      "baseUrl": "https://api.iteracompute.com/v1",
+      "docsUrl": "https://iteracompute.com/",
+      "keyUrl": "https://iteracompute.com/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "community",
+      "freeTierNotes": "Community OpenAI-compat inference.",
+      "codingPriority": 92
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "bazaarlink",
+      "name": "BazaarLink",
+      "baseUrl": "https://api.bazaarlink.ai/v1",
+      "docsUrl": "https://bazaarlink.ai/",
+      "keyUrl": "https://bazaarlink.ai/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "community",
+      "freeTierNotes": "Community OpenAI-compat API.",
+      "codingPriority": 93
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "dahl",
+      "name": "Dahl Inference",
+      "baseUrl": "https://inference.dahl.global/v1",
+      "docsUrl": "https://dahl.global/",
+      "keyUrl": "https://dahl.global/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "community",
+      "freeTierNotes": "Community OpenAI-compat inference endpoint.",
+      "codingPriority": 94
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "zro",
+      "name": "Zro (MoonMath)",
+      "baseUrl": "https://zro.moonmath.ai/v1",
+      "docsUrl": "https://moonmath.ai/",
+      "keyUrl": "https://moonmath.ai/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "community",
+      "freeTierNotes": "Community MoonMath Zro OpenAI-compat endpoint.",
+      "codingPriority": 95
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "mixlayer",
+      "name": "Mixlayer",
+      "baseUrl": "https://models.mixlayer.ai/v1",
+      "docsUrl": "https://mixlayer.ai/",
+      "keyUrl": "https://mixlayer.ai/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "community",
+      "freeTierNotes": "Community OpenAI-compat model hosting.",
+      "codingPriority": 96
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "simplellm",
+      "name": "SimpleLLM",
+      "baseUrl": "https://api.simplellm.eu/v1",
+      "docsUrl": "https://simplellm.eu/",
+      "keyUrl": "https://simplellm.eu/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "community",
+      "freeTierNotes": "EU community OpenAI-compat API.",
+      "codingPriority": 97
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "llmtr",
+      "name": "LLMTR",
+      "baseUrl": "https://llmtr.com/v1",
+      "docsUrl": "https://llmtr.com/",
+      "keyUrl": "https://llmtr.com/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "community",
+      "freeTierNotes": "Community OpenAI-compat gateway.",
+      "codingPriority": 98
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "merkium",
+      "name": "Merkium",
+      "baseUrl": "https://chat.merkium.nl/api/v1",
+      "docsUrl": "https://merkium.nl/",
+      "keyUrl": "https://merkium.nl/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "community",
+      "freeTierNotes": "Community NL OpenAI-compat chat API.",
+      "codingPriority": 99
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "hiapi",
+      "name": "HiAPI",
+      "baseUrl": "https://api.hiapi.ai/v1",
+      "docsUrl": "https://hiapi.ai/",
+      "keyUrl": "https://hiapi.ai/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "community",
+      "freeTierNotes": "Community OpenAI-compat API.",
+      "codingPriority": 100
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "kiosapi",
+      "name": "Kiosapi.id",
+      "baseUrl": "https://api.kiosapi.id/v1",
+      "docsUrl": "https://kiosapi.id/",
+      "keyUrl": "https://kiosapi.id/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "community",
+      "freeTierNotes": "Community OpenAI-compat API (Indonesia).",
+      "codingPriority": 101
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "gonkarouter",
+      "name": "GonkaRouter",
+      "baseUrl": "https://api.gonkarouter.io/v1",
+      "docsUrl": "https://gonkarouter.io/",
+      "keyUrl": "https://gonkarouter.io/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "community",
+      "freeTierNotes": "Community Gonka-related OpenAI-compat router.",
+      "codingPriority": 102
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "novai",
+      "name": "NovAI",
+      "baseUrl": "https://aiapi-pro.com/v1",
+      "docsUrl": "https://aiapi-pro.com/",
+      "keyUrl": "https://aiapi-pro.com/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "community",
+      "freeTierNotes": "Community OpenAI-compat endpoint (aiapi-pro).",
+      "codingPriority": 103
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "vectoree",
+      "name": "Vectoree",
+      "baseUrl": "https://vectoree.ai/api/v1",
+      "docsUrl": "https://vectoree.ai/",
+      "keyUrl": "https://vectoree.ai/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "community",
+      "freeTierNotes": "Community OpenAI-compat API.",
+      "codingPriority": 104
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "opencodezen",
+      "name": "OpenCode Zen",
+      "baseUrl": "https://opencode.ai/zen/v1",
+      "docsUrl": "https://opencode.ai/",
+      "keyUrl": "https://opencode.ai/",
+      "supportsFreeOnly": true,
+      "freeTierKind": "community",
+      "freeTierNotes": "OpenCode Zen free model aliases (community/product). Confirm base URL and key in OpenCode docs.",
+      "freeModelFilter": "(?i)free",
+      "codingPriority": 105
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "deepinfra",
+      "name": "DeepInfra",
+      "baseUrl": "https://api.deepinfra.com/v1/openai",
+      "docsUrl": "https://deepinfra.com/docs",
+      "keyUrl": "https://deepinfra.com/",
+      "supportsFreeOnly": false,
+      "freeTierKind": "trial_credit",
+      "freeTierNotes": "Signup credits then prepaid. Blocked by freeOnly by default."
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "baseten",
+      "name": "Baseten",
+      "baseUrl": "https://inference.baseten.co/v1",
+      "docsUrl": "https://docs.baseten.co/",
+      "keyUrl": "https://app.baseten.co/",
+      "supportsFreeOnly": false,
+      "freeTierKind": "trial_credit",
+      "freeTierNotes": "Trial credits for testing; no permanent free chat tier. Blocked by freeOnly."
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "alibaba",
+      "name": "Alibaba Model Studio",
+      "baseUrl": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+      "docsUrl": "https://www.alibabacloud.com/help/en/model-studio/",
+      "keyUrl": "https://modelstudio.console.alibabacloud.com/",
+      "supportsFreeOnly": false,
+      "freeTierKind": "trial_credit",
+      "freeTierNotes": "New-user token trial on some models; card/phone often required. Blocked by freeOnly."
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "scaleway",
+      "name": "Scaleway Generative APIs",
+      "baseUrl": "https://api.scaleway.ai/v1",
+      "docsUrl": "https://www.scaleway.com/en/docs/generative-apis/",
+      "keyUrl": "https://console.scaleway.com/",
+      "supportsFreeOnly": false,
+      "freeTierKind": "trial_credit",
+      "freeTierNotes": "~1M free tokens trial then billed. Blocked by freeOnly."
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "vercel",
+      "name": "Vercel AI Gateway",
+      "baseUrl": "https://ai-gateway.vercel.sh/v1",
+      "docsUrl": "https://vercel.com/docs/ai-gateway",
+      "keyUrl": "https://vercel.com/account/tokens",
+      "supportsFreeOnly": false,
+      "freeTierKind": "trial_credit",
+      "freeTierNotes": "Monthly free credit on eligible models; card typically required. Blocked by freeOnly."
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "pollinations",
+      "name": "Pollinations.ai",
+      "baseUrl": "https://gen.pollinations.ai/v1",
+      "docsUrl": "https://gen.pollinations.ai/docs",
+      "keyUrl": "https://enter.pollinations.ai/",
+      "supportsFreeOnly": false,
+      "freeTierKind": "trial_credit",
+      "freeTierNotes": "Quest/balance based — not a permanent free quota. Key required. Blocked by freeOnly."
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "regolo",
+      "name": "Regolo.ai",
+      "baseUrl": "https://api.regolo.ai/v1",
+      "docsUrl": "https://regolo.ai/",
+      "keyUrl": "https://regolo.ai/",
+      "supportsFreeOnly": false,
+      "freeTierKind": "trial_credit",
+      "freeTierNotes": "30-day trial ~1M tokens/day. Blocked by freeOnly."
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "inception",
+      "name": "Inception Labs",
+      "baseUrl": "https://api.inceptionlabs.ai/v1",
+      "docsUrl": "https://docs.inceptionlabs.ai/get-started",
+      "keyUrl": "https://www.inceptionlabs.ai/",
+      "supportsFreeOnly": false,
+      "freeTierKind": "trial_credit",
+      "freeTierNotes": "One-time free token grant for Mercury models. Blocked by freeOnly."
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "bytez",
+      "name": "Bytez",
+      "baseUrl": "https://api.bytez.com/models/v2/openai/v1",
+      "docsUrl": "https://docs.bytez.com/",
+      "keyUrl": "https://bytez.com/",
+      "supportsFreeOnly": false,
+      "freeTierKind": "trial_credit",
+      "freeTierNotes": "Recurring small free credits on Free plan — treat as trial/credit. Blocked by freeOnly."
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "liquidai",
+      "name": "Liquid AI",
+      "baseUrl": "https://api.liquid.ai/openai/v1",
+      "docsUrl": "https://www.liquid.ai/",
+      "keyUrl": "https://console.liquid.ai/",
+      "supportsFreeOnly": false,
+      "freeTierKind": "trial_credit",
+      "freeTierNotes": "One-time ~$2 free credit. Blocked by freeOnly."
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "publicai",
+      "name": "Public AI",
+      "baseUrl": "https://api.publicai.co/v1",
+      "docsUrl": "https://platform.publicai.co/",
+      "keyUrl": "https://platform.publicai.co/",
+      "supportsFreeOnly": false,
+      "freeTierKind": "trial_credit",
+      "freeTierNotes": "One-time ~$2 starter credit. Blocked by freeOnly."
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "upstage",
+      "name": "Upstage",
+      "baseUrl": "https://api.upstage.ai/v1",
+      "docsUrl": "https://console.upstage.ai/docs/getting-started",
+      "keyUrl": "https://console.upstage.ai/",
+      "supportsFreeOnly": false,
+      "freeTierKind": "trial_credit",
+      "freeTierNotes": "Promotional free credit / playground — not permanent freeOnly. Blocked by freeOnly."
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "wandb",
+      "name": "W&B Inference",
+      "baseUrl": "https://api.inference.wandb.ai/v1",
+      "docsUrl": "https://docs.wandb.ai/",
+      "keyUrl": "https://wandb.ai/",
+      "supportsFreeOnly": false,
+      "freeTierKind": "trial_credit",
+      "freeTierNotes": "Trial/spending-cap style free credit. Blocked by freeOnly."
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "nscale",
+      "name": "Nscale",
+      "baseUrl": "https://inference.api.nscale.com/v1",
+      "docsUrl": "https://www.nscale.com/",
+      "keyUrl": "https://www.nscale.com/",
+      "supportsFreeOnly": false,
+      "freeTierKind": "trial_credit",
+      "freeTierNotes": "~$5 signup credit for serverless inference. Blocked by freeOnly."
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "lightning",
+      "name": "Lightning AI",
+      "baseUrl": "https://lightning.ai/api/v1",
+      "docsUrl": "https://lightning.ai/docs/platform/inference/model-apis",
+      "keyUrl": "https://lightning.ai/",
+      "supportsFreeOnly": false,
+      "freeTierKind": "trial_credit",
+      "freeTierNotes": "Free plan starter tokens/credits. Blocked by freeOnly."
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "hyperbolic",
+      "name": "Hyperbolic",
+      "baseUrl": "https://api.hyperbolic.ai/inference/v1",
+      "docsUrl": "https://docs.hyperbolic.ai/",
+      "keyUrl": "https://app.hyperbolic.ai/",
+      "supportsFreeOnly": false,
+      "freeTierKind": "paid",
+      "freeTierNotes": "Paid inference with occasional credits. Blocked by freeOnly."
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "friendli",
+      "name": "Friendli AI",
+      "baseUrl": "https://inference.friendli.ai/v1",
+      "docsUrl": "https://friendli.ai/",
+      "keyUrl": "https://friendli.ai/",
+      "supportsFreeOnly": false,
+      "freeTierKind": "trial_credit",
+      "freeTierNotes": "Trial/prepaid serverless. Blocked by freeOnly."
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "nous",
+      "name": "Nous Portal",
+      "baseUrl": "https://inference-api.nousresearch.com/v1",
+      "docsUrl": "https://portal.nousresearch.com/",
+      "keyUrl": "https://portal.nousresearch.com/",
+      "supportsFreeOnly": false,
+      "freeTierKind": "trial_credit",
+      "freeTierNotes": "Card-gated portal with free model subset. Blocked by freeOnly by default."
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "hetzner",
+      "name": "Hetzner Inference",
+      "baseUrl": "https://inference.hetzner.com/api/v1",
+      "docsUrl": "https://docs.hetzner.com/",
+      "keyUrl": "https://console.hetzner.com/",
+      "supportsFreeOnly": false,
+      "freeTierKind": "paid",
+      "freeTierNotes": "Card required. Blocked by freeOnly."
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "berget",
+      "name": "Berget AI",
+      "baseUrl": "https://api.berget.ai/v1",
+      "docsUrl": "https://berget.ai/en/pricing",
+      "keyUrl": "https://berget.ai/",
+      "supportsFreeOnly": false,
+      "freeTierKind": "trial_credit",
+      "freeTierNotes": "€5 trial credits. Blocked by freeOnly."
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "entrim",
+      "name": "Entrim",
+      "baseUrl": "https://api.entrim.ai/v1",
+      "docsUrl": "https://entrim.ai/llm-inference",
+      "keyUrl": "https://entrim.ai/",
+      "supportsFreeOnly": false,
+      "freeTierKind": "trial_credit",
+      "freeTierNotes": "~$10 free credits after card hold. Blocked by freeOnly."
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "lemonfox",
+      "name": "Lemonfox.ai",
+      "baseUrl": "https://api.lemonfox.ai/v1",
+      "docsUrl": "https://www.lemonfox.ai/apis",
+      "keyUrl": "https://www.lemonfox.ai/",
+      "supportsFreeOnly": false,
+      "freeTierKind": "trial_credit",
+      "freeTierNotes": "First-month promo on paid plan — not permanent free. Blocked by freeOnly."
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "poolside",
+      "name": "Poolside",
+      "baseUrl": "https://inference.poolside.ai/v1",
+      "docsUrl": "https://docs.poolside.ai/api/overview",
+      "keyUrl": "https://poolside.ai/",
+      "supportsFreeOnly": false,
+      "freeTierKind": "trial_credit",
+      "freeTierNotes": "Trial credit coding models. Blocked by freeOnly."
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "byteplus",
+      "name": "BytePlus ModelArk",
+      "baseUrl": "https://ark.ap-southeast.bytepluses.com/api/v3",
+      "docsUrl": "https://docs.byteplus.com/",
+      "keyUrl": "https://console.byteplus.com/",
+      "supportsFreeOnly": false,
+      "freeTierKind": "trial_credit",
+      "freeTierNotes": "One-time free inference quota per model. Blocked by freeOnly."
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "tencent",
+      "name": "Tencent TokenHub",
+      "baseUrl": "https://tokenhub.tencentmaas.com/v1",
+      "docsUrl": "https://cloud.tencent.com/document/product/1823",
+      "keyUrl": "https://cloud.tencent.com/",
+      "supportsFreeOnly": false,
+      "freeTierKind": "trial_credit",
+      "freeTierNotes": "One-time TokenHub trial tokens. Blocked by freeOnly."
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "yes",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "deepseek",
+      "name": "DeepSeek Platform",
+      "baseUrl": "https://api.deepseek.com/v1",
+      "docsUrl": "https://api-docs.deepseek.com/",
+      "keyUrl": "https://platform.deepseek.com/",
+      "supportsFreeOnly": false,
+      "freeTierKind": "trial_credit",
+      "freeTierNotes": "Signup token grant then prepaid. Blocked by freeOnly.",
+      "codingPriority": 24
+    },
+    {
+      "modalities": [
+        "chat"
+      ],
+      "authHeader": "bearer",
+      "supportsModelList": true,
+      "toolCalling": "unknown",
+      "verifiedAt": "2026-11-29",
+      "retired": false,
+      "id": "together",
+      "name": "Together AI",
+      "baseUrl": "https://api.together.xyz/v1",
+      "docsUrl": "https://docs.together.ai/",
+      "keyUrl": "https://api.together.xyz/",
+      "supportsFreeOnly": false,
+      "freeTierKind": "paid",
+      "freeTierNotes": "Paid inference with occasional credits. Blocked by freeOnly."
+    }
+  ]
+}
