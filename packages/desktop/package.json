@@ -17,13 +17,14 @@
   },
   "devDependencies": {
     "@types/node": "^24.10.1",
-    "electron": "^39.2.3",
-    "electron-builder": "^26.0.12",
+    "electron": "39.8.10",
+    "electron-builder": "26.18.0",
     "typescript": "^5.9.3"
   },
   "build": {
     "appId": "app.freeflow.desktop",
     "productName": "FreeFlow",
+    "electronVersion": "39.8.10",
     "copyright": "Copyright © FreeFlow contributors",
     "directories": {
       "output": "release",
