@@ -71,14 +71,17 @@ export function AddKeyModal({
     }
   }
 
+  const isRetired = RETIRED_PROVIDERS.some((r) => r.id === providerId);
+
   const canConnect =
-    providerId === "custom"
+    !isRetired &&
+    (providerId === "custom"
       ? Boolean(baseUrl.trim() && (apiKey.trim() || provider?.allowsAnonymous))
       : provider?.allowsAnonymous
         ? true
         : provider?.requiresAccountId
           ? Boolean(apiKey.trim() && accountId.trim())
-          : Boolean(apiKey.trim());
+          : Boolean(apiKey.trim()));
 
   return (
     <div className="modal-backdrop" onClick={onClose} role="presentation">
@@ -125,10 +128,17 @@ export function AddKeyModal({
                 </option>
               ))}
             </optgroup>
+            <optgroup label="Retired">
+              {RETIRED_PROVIDERS.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </optgroup>
           </select>
         </label>
 
-        {RETIRED_PROVIDERS.map((r) => (
+        {RETIRED_PROVIDERS.filter((r) => r.id === providerId).map((r) => (
           <div key={r.id} className="callout warn">
             <strong>{r.name}</strong> — {r.note}
           </div>
