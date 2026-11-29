@@ -1,0 +1,33 @@
+name: Windows build
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run dist -w @freeflow/desktop
+      - name: SHA-256
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem packages/desktop/release -Filter FreeFlow.exe -Recurse | Select-Object -First 1
+          if (-not $exe) { throw "FreeFlow.exe not found" }
+          $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash
+          Set-Content -Path packages/desktop/release/SHA256SUMS.txt -Value "$hash  $($exe.Name)"
+          Write-Output $hash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FreeFlow-windows
+          path: |
+            packages/desktop/release/FreeFlow.exe
+            packages/desktop/release/SHA256SUMS.txt

@@ -1,0 +1,28 @@
+{
+  "name": "freeflow",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Free, open-source, locally hosted AI API gateway and desktop app",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run build -w @freeflow/shared && npm run dev -w @freeflow/server",
+    "dev:dashboard": "npm run dev -w @freeflow/dashboard",
+    "dev:desktop": "npm run build && npm run dev -w @freeflow/desktop",
+    "build": "npm run build -w @freeflow/shared && npm run build -w @freeflow/server && npm run build -w @freeflow/dashboard && npm run build -w @freeflow/desktop",
+    "start": "npm run start -w @freeflow/server",
+    "test": "npm run test -w @freeflow/server",
+    "typecheck": "npm run typecheck -w @freeflow/shared && npm run typecheck -w @freeflow/server && npm run typecheck -w @freeflow/dashboard && npm run typecheck -w @freeflow/desktop",
+    "dist:win": "npm run build && npm run dist -w @freeflow/desktop",
+    "secrets:scan": "npx --yes gitleaks detect --source . --no-git -v || gitleaks detect --source . --no-git -v"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AlbertinoTheCoder/FreeFlow"
+  }
+}

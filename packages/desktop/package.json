@@ -1,0 +1,73 @@
+{
+  "name": "@freeflow/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "FreeFlow desktop shell (Electron)",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "npm run build && electron .",
+    "pack": "npm run build && electron-builder --win dir",
+    "dist": "npm run build && electron-builder --win portable",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@freeflow/server": "*",
+    "@hono/node-server": "^1.19.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "electron": "^39.2.3",
+    "electron-builder": "^26.0.12",
+    "typescript": "^5.9.3"
+  },
+  "build": {
+    "appId": "app.freeflow.desktop",
+    "productName": "FreeFlow",
+    "copyright": "Copyright © FreeFlow contributors",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../dashboard/dist",
+        "to": "dashboard",
+        "filter": ["**/*"]
+      },
+      {
+        "from": "../server/dist",
+        "to": "server",
+        "filter": ["**/*"]
+      },
+      {
+        "from": "../shared/package.json",
+        "to": "node_modules/@freeflow/shared/package.json"
+      },
+      {
+        "from": "../shared/dist",
+        "to": "node_modules/@freeflow/shared/dist",
+        "filter": ["**/*"]
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ],
+      "artifactName": "FreeFlow.exe",
+      "signAndEditExecutable": false
+    },
+    "portable": {
+      "artifactName": "FreeFlow.exe"
+    },
+    "asar": true,
+    "asarUnpack": []
+  }
+}

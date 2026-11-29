@@ -1,0 +1,395 @@
+import { Hono } from "hono";
+import {
+  PROVIDER_DEFINITIONS,
+  type ProviderId,
+  type AnthropicModelMap,
+} from "@freeflow/shared";
+import { getDb, getSetting, setSetting } from "../db/schema.js";
+import { encryptSecret, generateGatewayKey, secretStorageMode } from "../security/crypto.js";
+import { getGatewayKey } from "../security/auth.js";
+import {
+  getAnthropicModelMap,
+  listStoredModels,
+  refreshProviderModels,
+  setAnthropicModelMap,
+  setModelPriorities,
+  upsertModel,
+} from "../router/models.js";
+import { listActiveCooldowns } from "../router/cooldown.js";
+import { chatCompletion, listModels } from "../providers/openai-compat.js";
+import {
+  claudeIntegrationStatus,
+  launchClaudeCode,
+  setupClaudeCode,
+  restoreClaudeSettings,
+  testClaudeConnection,
+} from "../services/claude-code.js";
+import {
+  agentsOverview,
+  setupAgent,
+  restoreAgent,
+  testAgent,
+  launchAgent,
+  type AgentId,
+} from "../services/agents.js";
+
+export const adminRoutes = new Hono();
+
+adminRoutes.get("/overview", (c) => {
+  const providers = Object.values(PROVIDER_DEFINITIONS).map((def) => {
+    const row = getDb()
+      .prepare("SELECT enabled FROM provider_keys WHERE provider_id = ?")
+      .get(def.id) as { enabled: number } | undefined;
+    return {
+      id: def.id,
+      name: def.name,
+      configured: Boolean(row),
+      enabled: row ? row.enabled === 1 : false,
+      supportsFreeOnly: def.supportsFreeOnly,
+      freeTierNotes: def.freeTierNotes,
+      docsUrl: def.docsUrl,
+      keyUrl: def.keyUrl,
+      verifiedIntegration: true,
+    };
+  });
+
+  const recent = getDb()
+    .prepare(
+      `SELECT id, created_at, model_requested, model_used, provider_id, status_code,
+              latency_ms, prompt_tokens, completion_tokens, error, streamed, fallback_attempts
+       FROM request_logs ORDER BY created_at DESC LIMIT 50`,
+    )
+    .all();
+
+  const usage = getDb()
+    .prepare(
+      `SELECT date, SUM(prompt_tokens) as prompt_tokens, SUM(completion_tokens) as completion_tokens
+       FROM token_usage_daily GROUP BY date ORDER BY date DESC LIMIT 30`,
+    )
+    .all();
+
+  return c.json({
+    providers,
+    models: listStoredModels(),
+    recentRequests: recent,
+    tokenUsageDaily: usage,
+    cooldowns: listActiveCooldowns(),
+    config: {
+      host: getSetting("host"),
+      port: Number(getSetting("port")),
+      freeOnly: getSetting("free_only") !== "0",
+      maxFallbackAttempts: Number(getSetting("max_fallback_attempts")),
+    },
+    anthropicMap: getAnthropicModelMap(),
+    gatewayKeyPreview: maskKey(getGatewayKey()),
+    claude: claudeIntegrationStatus(),
+    agents: agentsOverview(),
+    security: {
+      secretStorage: secretStorageMode(),
+      bindHost: getSetting("host") ?? "127.0.0.1",
+      telemetry: false,
+    },
+  });
+});
+
+function maskKey(key: string): string {
+  if (key.length < 12) return "freeflow-***";
+  return `${key.slice(0, 12)}…${key.slice(-4)}`;
+}
+
+adminRoutes.get("/gateway-key", (c) => {
+  // Local dashboard only — server binds to localhost by default.
+  return c.json({ key: getGatewayKey() });
+});
+
+adminRoutes.post("/gateway-key/rotate", (c) => {
+  const key = generateGatewayKey();
+  setSetting("gateway_key_encrypted", encryptSecret(key));
+  setSetting("gateway_key_hash", "set");
+  return c.json({ key });
+});
+
+adminRoutes.put("/config", async (c) => {
+  const body = await c.req.json<{
+    freeOnly?: boolean;
+    maxFallbackAttempts?: number;
+    host?: string;
+    port?: number;
+  }>();
+  if (body.freeOnly != null) setSetting("free_only", body.freeOnly ? "1" : "0");
+  if (body.maxFallbackAttempts != null) {
+    setSetting("max_fallback_attempts", String(body.maxFallbackAttempts));
+  }
+  if (body.host) setSetting("host", body.host);
+  if (body.port) setSetting("port", String(body.port));
+  return c.json({ ok: true });
+});
+
+adminRoutes.put("/anthropic-map", async (c) => {
+  const body = await c.req.json<Partial<AnthropicModelMap>>();
+  return c.json(setAnthropicModelMap(body));
+});
+
+adminRoutes.put("/provider-keys/:id", async (c) => {
+  const id = c.req.param("id") as ProviderId;
+  if (!PROVIDER_DEFINITIONS[id]) return c.json({ error: "Unknown provider" }, 404);
+  const body = await c.req.json<{
+    apiKey?: string;
+    baseUrl?: string | null;
+    enabled?: boolean;
+  }>();
+
+  const existing = getDb()
+    .prepare("SELECT encrypted_key, base_url_override, enabled FROM provider_keys WHERE provider_id = ?")
+    .get(id) as
+    | { encrypted_key: string; base_url_override: string | null; enabled: number }
+    | undefined;
+
+  const encrypted =
+    body.apiKey && body.apiKey.trim().length > 0
+      ? encryptSecret(body.apiKey.trim())
+      : existing?.encrypted_key;
+
+  if (!encrypted) return c.json({ error: "apiKey required" }, 400);
+
+  getDb()
+    .prepare(
+      `INSERT INTO provider_keys (provider_id, encrypted_key, base_url_override, enabled, updated_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(provider_id) DO UPDATE SET
+         encrypted_key = excluded.encrypted_key,
+         base_url_override = excluded.base_url_override,
+         enabled = excluded.enabled,
+         updated_at = excluded.updated_at`,
+    )
+    .run(
+      id,
+      encrypted,
+      body.baseUrl !== undefined ? body.baseUrl : (existing?.base_url_override ?? null),
+      body.enabled === false ? 0 : 1,
+      new Date().toISOString(),
+    );
+
+  return c.json({ ok: true, providerId: id });
+});
+
+adminRoutes.delete("/provider-keys/:id", (c) => {
+  const id = c.req.param("id");
+  getDb().prepare("DELETE FROM provider_keys WHERE provider_id = ?").run(id);
+  return c.json({ ok: true });
+});
+
+adminRoutes.post("/providers/:id/test", async (c) => {
+  const id = c.req.param("id") as ProviderId;
+  const def = PROVIDER_DEFINITIONS[id];
+  if (!def) return c.json({ ok: false, error: "Unknown provider" }, 404);
+  const row = getDb()
+    .prepare("SELECT encrypted_key, base_url_override FROM provider_keys WHERE provider_id = ?")
+    .get(id) as { encrypted_key: string; base_url_override: string | null } | undefined;
+  if (!row) return c.json({ ok: false, error: "No key configured" }, 400);
+
+  const { decryptSecret } = await import("../security/crypto.js");
+  const apiKey = decryptSecret(row.encrypted_key);
+  const baseUrl = row.base_url_override || def.baseUrl;
+  const started = Date.now();
+  try {
+    const models = await listModels(baseUrl, apiKey, def.extraHeaders, 20_000);
+    return c.json({
+      ok: true,
+      latencyMs: Date.now() - started,
+      modelCount: models.length,
+      sample: models.slice(0, 5).map((m) => m.id),
+    });
+  } catch (err) {
+    // Fallback: try a tiny chat if /models fails
+    try {
+      await chatCompletion({
+        baseUrl,
+        apiKey,
+        model: "auto",
+        messages: [{ role: "user", content: "hi" }],
+        timeoutMs: 20_000,
+        maxTokens: 1,
+        extraHeaders: def.extraHeaders,
+      });
+      return c.json({ ok: true, latencyMs: Date.now() - started, note: "chat probe" });
+    } catch (err2) {
+      return c.json({
+        ok: false,
+        latencyMs: Date.now() - started,
+        error: err2 instanceof Error ? err2.message : String(err2),
+        listError: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+});
+
+adminRoutes.post("/models/refresh", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as { providerId?: ProviderId };
+  const ids = body.providerId
+    ? [body.providerId]
+    : (Object.keys(PROVIDER_DEFINITIONS) as ProviderId[]);
+  const results: Record<string, number | string> = {};
+  for (const id of ids) {
+    if (id === "custom") continue;
+    try {
+      results[id] = await refreshProviderModels(id);
+    } catch (err) {
+      results[id] = err instanceof Error ? err.message : String(err);
+    }
+  }
+  return c.json({ results, models: listStoredModels() });
+});
+
+adminRoutes.put("/models/priority", async (c) => {
+  const body = await c.req.json<{ orderedIds: string[] }>();
+  setModelPriorities(body.orderedIds ?? []);
+  return c.json({ models: listStoredModels() });
+});
+
+adminRoutes.get("/logs", (c) => {
+  const rows = getDb()
+    .prepare(
+      `SELECT * FROM request_logs ORDER BY created_at DESC LIMIT 200`,
+    )
+    .all();
+  return c.json({ logs: rows });
+});
+
+// ── Claude Code integration ───────────────────────────────────────────────
+
+adminRoutes.get("/claude", (c) => c.json(claudeIntegrationStatus()));
+
+adminRoutes.post("/claude/setup", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as { dryRun?: boolean; url?: string };
+  return c.json(setupClaudeCode({ dryRun: body.dryRun, url: body.url }));
+});
+
+adminRoutes.post("/claude/restore", (c) => c.json(restoreClaudeSettings()));
+
+adminRoutes.post("/claude/test", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as { url?: string };
+  return c.json(await testClaudeConnection(body.url));
+});
+
+adminRoutes.post("/claude/launch", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as { cwd?: string };
+  return c.json(launchClaudeCode(body.cwd));
+});
+
+/** One-shot: save key → validate → discover models → enable routing. */
+adminRoutes.post("/providers/:id/connect", async (c) => {
+  const id = c.req.param("id") as ProviderId;
+  const def = PROVIDER_DEFINITIONS[id];
+  if (!def && id !== "custom") return c.json({ ok: false, error: "Unknown provider" }, 404);
+
+  const body = (await c.req.json().catch(() => ({}))) as {
+    apiKey?: string;
+    baseUrl?: string;
+    enabled?: boolean;
+  };
+  if (!body.apiKey?.trim()) return c.json({ ok: false, error: "API key required" }, 400);
+
+  const baseUrl =
+    body.baseUrl?.trim() ||
+    (id === "custom" ? "" : def!.baseUrl);
+  if (!baseUrl) {
+    return c.json({ ok: false, error: "Custom providers require a base URL" }, 400);
+  }
+
+  // Validate URL — localhost or https only
+  try {
+    const u = new URL(baseUrl);
+    if (!["http:", "https:"].includes(u.protocol)) {
+      return c.json({ ok: false, error: "Only http(s) endpoints allowed" }, 400);
+    }
+    if (u.protocol === "http:" && !["127.0.0.1", "localhost"].includes(u.hostname)) {
+      return c.json(
+        { ok: false, error: "Non-local HTTP endpoints are blocked; use HTTPS" },
+        400,
+      );
+    }
+  } catch {
+    return c.json({ ok: false, error: "Invalid base URL" }, 400);
+  }
+
+  getDb()
+    .prepare(
+      `INSERT INTO provider_keys (provider_id, encrypted_key, base_url_override, enabled, updated_at)
+       VALUES (?, ?, ?, 1, ?)
+       ON CONFLICT(provider_id) DO UPDATE SET
+         encrypted_key = excluded.encrypted_key,
+         base_url_override = excluded.base_url_override,
+         enabled = 1,
+         updated_at = excluded.updated_at`,
+    )
+    .run(
+      id,
+      encryptSecret(body.apiKey.trim()),
+      id === "custom" || body.baseUrl ? baseUrl : null,
+      new Date().toISOString(),
+    );
+
+  const started = Date.now();
+  try {
+    const models = await listModels(baseUrl, body.apiKey.trim(), def?.extraHeaders, 25_000);
+    let discovered = 0;
+    if (id !== "custom") {
+      discovered = await refreshProviderModels(id);
+    } else {
+      for (const m of models.slice(0, 200)) {
+        discovered += 1;
+        upsertModel({
+          id: `custom/${m.id}`,
+          providerId: "custom",
+          upstreamId: m.id,
+          displayName: m.id,
+          contextLength: null,
+          supportsTools: null,
+          isFree: true,
+        });
+      }
+    }
+    return c.json({
+      ok: true,
+      latencyMs: Date.now() - started,
+      modelCount: models.length,
+      discovered,
+      sample: models.slice(0, 8).map((m) => m.id),
+      freeOnly: getSetting("free_only") !== "0",
+      note:
+        getSetting("free_only") !== "0"
+          ? "freeOnly is on — only verified free-capable routes will be used."
+          : "freeOnly is off — paid models may be routed if present.",
+    });
+  } catch (err) {
+    return c.json({
+      ok: false,
+      latencyMs: Date.now() - started,
+      error: err instanceof Error ? err.message : String(err),
+      saved: true,
+      note: "Key was saved encrypted, but validation/discovery failed. Check the key and endpoint.",
+    });
+  }
+});
+
+adminRoutes.get("/agents", (c) => c.json(agentsOverview()));
+
+adminRoutes.post("/agents/:id/setup", async (c) => {
+  const id = c.req.param("id") as AgentId;
+  const body = (await c.req.json().catch(() => ({}))) as { dryRun?: boolean; cwd?: string };
+  return c.json(setupAgent(id, body));
+});
+
+adminRoutes.post("/agents/:id/restore", (c) => {
+  return c.json(restoreAgent(c.req.param("id") as AgentId));
+});
+
+adminRoutes.post("/agents/:id/test", async (c) => {
+  return c.json(await testAgent(c.req.param("id") as AgentId));
+});
+
+adminRoutes.post("/agents/:id/launch", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as { cwd?: string };
+  return c.json(launchAgent(c.req.param("id") as AgentId, body));
+});
