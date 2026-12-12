@@ -139,10 +139,18 @@ function migrate(database: DatabaseSync): void {
       consecutive_failures INTEGER NOT NULL DEFAULT 0
     );
 
+    CREATE TABLE IF NOT EXISTS route_bounds (
+      scope TEXT PRIMARY KEY, bounds TEXT NOT NULL, expires INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS model_route_quality (
+      scope TEXT PRIMARY KEY, evidence TEXT NOT NULL, updated_ms INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_model_route_quality_updated ON model_route_quality(updated_ms);
     CREATE INDEX IF NOT EXISTS idx_request_logs_created ON request_logs(created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_models_provider ON models(provider_id);
   `);
 
+  ensureColumn(database, "models", "free_checked", "free_checked INTEGER NOT NULL DEFAULT 0");
   ensureColumn(database, "models", "supports_vision", "supports_vision INTEGER");
   ensureColumn(database, "models", "max_completion_tokens", "max_completion_tokens INTEGER");
   ensureColumn(database, "models", "rpm", "rpm INTEGER");

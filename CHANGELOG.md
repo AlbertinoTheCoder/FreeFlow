@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.2 - 2026-12-12
+
+- Automatically prioritize coding and tool-capable models, using documented evidence, availability, and local routing history. Each model shows an estimated quality score and its reasons; unknown benchmarks and quotas stay unknown.
+- Keep manual drag-and-drop ordering when automatic priority is off. Auto-sort is available in both modes.
+- Pause payment-blocked or exhausted providers, preserve MCP tool history during eligible fallback, and expose availability and manual refresh in the dashboard.
+- Keep long Request History errors from squeezing other columns. Expand an error to read its details.
+
 ## 0.1.1 — 2026-12-12
 
 - Limit output tokens using model metadata, estimated remaining context and Groq free-tier budgets. Exclude speech, embedding and safety models from chat routes and prioritize tool-capable models.

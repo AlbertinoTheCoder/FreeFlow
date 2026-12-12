@@ -14,7 +14,7 @@ import {
 } from "../anthropic/translate.js";
 import { createSseWriter, pipeOpenAiStreamToAnthropic } from "../anthropic/sse.js";
 import { dispatchCompletion, logRequest } from "../router/dispatch.js";
-import { getRoutableModels, resolveAnthropicModel } from "../router/models.js";
+import { getRoutableModels } from "../router/models.js";
 
 const contentBlockSchema = z.object({ type: z.string() }).passthrough();
 
@@ -112,8 +112,6 @@ messagesRoutes.post("/messages", async (c) => {
     return anthropicError(400, "invalid_request_error", converted.documentRejections.join("; "));
   }
 
-  const resolved = resolveAnthropicModel(requestedModel);
-  const routeModel = resolved.target === "auto" ? "auto" : resolved.target;
   const maxTokens =
     body.max_tokens != null && body.max_tokens > 0 ? body.max_tokens : 1024;
   const inputEstimate = estimateMessagesTokens(body.messages, body.system, body.tools);
@@ -129,7 +127,7 @@ messagesRoutes.post("/messages", async (c) => {
 
   const dispatchReq = {
     messages: converted.messages,
-    requestedModel: routeModel,
+    requestedModel,
     stream: body.stream === true,
     temperature: body.temperature,
     maxTokens,

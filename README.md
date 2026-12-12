@@ -32,7 +32,7 @@ FreeFlow runs on your PC. Connect a provider, then point Claude Code or another 
 
 Download [FreeFlow.exe](https://github.com/AlbertinoTheCoder/FreeFlow/releases/latest/download/FreeFlow.exe) and [SHA256SUMS.txt](https://github.com/AlbertinoTheCoder/FreeFlow/releases/latest/download/SHA256SUMS.txt) to the same folder. The portable app needs no separate Node.js, Python, or Docker installation.
 
-The v0.1.1 executable is unsigned, so Windows SmartScreen may display a warning. In PowerShell, open the download folder and compare the two hashes before running it.
+The portable executable is unsigned, so Windows SmartScreen may display a warning. In PowerShell, open the download folder and compare the two hashes before running it.
 
 ```powershell
 (Get-FileHash .\FreeFlow.exe -Algorithm SHA256).Hash
@@ -79,22 +79,16 @@ Use **Add API Key** to see the providers available in your build. The [source ca
 
 FreeFlow also offers setup help under **Integrations**. For clients that accept an OpenAI-compatible base URL, use `http://127.0.0.1:8787/v1` and the local gateway key. Check that the client supports chat completions and the tool calls you need.
 
-## What's new in v0.1.1
+## What's new in v0.1.2
 
-[FreeFlow v0.1.1](https://github.com/AlbertinoTheCoder/FreeFlow/releases/tag/v0.1.1) improves Claude Code routing, Windows startup, and dashboard scrolling. The download badge counts all release assets, including checksum files.
+[FreeFlow v0.1.2](https://github.com/AlbertinoTheCoder/FreeFlow/releases/tag/v0.1.2) adds automatic model priority and improves provider fallback.
 
-- FreeFlow checks model output limits and estimates remaining context for every route. It filters out speech, embedding, and safety models, prioritizes tool-capable models, and preserves tool results across turns.
-- Streaming can fall back before the first response reaches the client. The gateway reports upstream errors and honors rate-limit cooldowns.
-- With Groq as the only routable provider and `freeOnly` on, Claude Code setup and launch use simple mode to reduce prompt overhead. This keeps Bash, file reading, and editing. If upgrading, quit the previous tray instance, open v0.1.1, and repeat **One-click setup** to update your settings.
-- The portable app bundles the gateway dependencies and reports early startup failures. The dashboard uses dark, rounded scrollbars in nested panes and on both axes.
+- Automatically prioritize coding and tool-capable models, using documented evidence, availability, and local routing history. Each model shows an estimated quality score and its reasons; unknown benchmarks and quotas stay unknown.
+- Keep manual drag-and-drop ordering when automatic priority is off. Auto-sort is available in both modes.
+- Pause payment-blocked or exhausted providers, preserve MCP tool history during eligible fallback, and expose availability and manual refresh in the dashboard.
+- Keep long Request History errors from squeezing other columns. Expand an error to read its details.
 
-### Verification
-
-- Claude Code streamed a live Groq response, read a file through a tool call, and recalled its contents in a resumed conversation. A simulated first-model failure fell back to a live GPT-OSS 20B response.
-- Routing tests covered output caps, estimated remaining context, incompatible model filtering, HTTP 400/401/429 errors, and rate-limit cooldowns. All 29 automated tests passed.
-- The rebuilt portable app started from its desktop shortcut. All seven dashboard tabs were checked at three widths for horizontal overflow. Nested scrollbars were checked on both axes.
-
-The live workflow used Groq and Claude Code. Other providers and agent integrations need their own end-to-end checks.
+See the [changelog](CHANGELOG.md) for previous releases. When upgrading, quit the previous instance from the system tray before opening the new executable.
 
 ## Troubleshooting
 
@@ -105,7 +99,7 @@ The live workflow used Groq and Claude Code. Other providers and agent integrati
 | Claude Code reports an authentication error | Run **One-click setup** again, check the bare gateway URL, and restart Claude Code. |
 | A small prompt hits a token limit | Start a new session. For Groq, try `$env:CLAUDE_CODE_SIMPLE = "1"` in PowerShell before running `claude`. This reduces the prompt and tool set. |
 | Rate limited | Wait for the provider’s retry interval. Check [Groq’s limits](https://console.groq.com/docs/rate-limits) or your provider dashboard before retrying. |
-| A 529 or overload message keeps returning | Check **Request log** for upstream errors. If you upgraded, quit older tray instances and confirm that local health reports version `0.1.1`. |
+| A 529 or overload message keeps returning | Check **Request log** for upstream errors. If you upgraded, quit older tray instances and confirm that local health reports version `0.1.2`. |
 
 ## Security & privacy
 

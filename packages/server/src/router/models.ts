@@ -1,3 +1,5 @@
+import { pauseForExhaustion } from "./availability.js";
+import { metadata } from "./limits.js";
 import {
   PROVIDER_DEFINITIONS,
   getProvider,
@@ -11,7 +13,7 @@ import {
 } from "@freeflow/shared";
 import { getDb, getSetting, setSetting } from "../db/schema.js";
 import { decryptSecret } from "../security/crypto.js";
-import { listModels } from "../providers/openai-compat.js";
+import { listModels, ProviderHttpError } from "../providers/openai-compat.js";
 import { classifyClaudeFamily } from "../anthropic/translate.js";
 
 const CODING_ID_RE =
@@ -71,11 +73,11 @@ export function modelPassesFreeFilter(
   if (!isFreeOnly()) return true;
   const def = getProvider(providerId) ?? PROVIDER_DEFINITIONS[providerId];
   if (!def?.supportsFreeOnly || !isFreeOnlyTierKind(def.freeTierKind)) return false;
+  if (isFree !== true) return false;
   if (def.freeModelFilter) {
     const re = new RegExp(def.freeModelFilter, "i");
     return re.test(modelId);
   }
-  if (isFree === false) return false;
   return true;
 }
 
@@ -147,8 +149,8 @@ export function upsertModel(model: {
       `INSERT INTO models (
         id, provider_id, upstream_id, display_name, context_length, max_completion_tokens,
         supports_tools, supports_vision, is_free, priority, enabled, last_seen_at,
-        coding_score, free_tier_kind, rpm, rpd, tpm, tpd, source, miss_count, retired_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL)
+        coding_score, free_tier_kind, rpm, rpd, tpm, tpd, source, miss_count, retired_at, free_checked
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, 1)
       ON CONFLICT(id) DO UPDATE SET
         upstream_id = excluded.upstream_id,
         display_name = excluded.display_name,
@@ -157,6 +159,7 @@ export function upsertModel(model: {
         supports_tools = COALESCE(excluded.supports_tools, models.supports_tools),
         supports_vision = COALESCE(excluded.supports_vision, models.supports_vision),
         is_free = excluded.is_free,
+        free_checked = 1,
         last_seen_at = excluded.last_seen_at,
         coding_score = excluded.coding_score,
         free_tier_kind = COALESCE(excluded.free_tier_kind, models.free_tier_kind),
@@ -200,6 +203,7 @@ function mapModelRow(r: {
   context_length: number | null;
   supports_tools: number | null;
   supports_vision: number | null;
+  free_checked: number;
   is_free: number | null;
   priority: number;
   enabled: number;
@@ -233,7 +237,8 @@ function mapModelRow(r: {
     supportsTools: r.supports_tools == null ? null : r.supports_tools === 1,
     supportsVision: r.supports_vision == null ? null : r.supports_vision === 1,
     supportsStreaming: true,
-    isFree: r.is_free == null ? null : r.is_free === 1,
+    isFree: r.is_free === 0 ? false : r.free_checked ? (r.is_free === 1 ? true : null)
+      : inferIsFree(r.provider_id, r.upstream_id),
     priority: r.priority,
     enabled: r.enabled === 1,
     codingScore: r.coding_score,
@@ -249,7 +254,7 @@ export function listStoredModels(opts?: { includeRetired?: boolean }): ModelInfo
   const rows = getDb()
     .prepare(
       `SELECT id, provider_id, upstream_id, display_name, context_length, max_completion_tokens,
-              supports_tools, supports_vision, is_free, priority, enabled,
+              supports_tools, supports_vision, is_free, free_checked, priority, enabled,
               coding_score, free_tier_kind, rpm, rpd, tpm, tpd,
               retired_at, last_seen_at, source
        FROM models ORDER BY priority ASC, coding_score DESC, display_name ASC`,
@@ -281,7 +286,17 @@ export function getProviderKey(providerId: string): {
   };
 }
 
-function inferIsFree(providerId: ProviderId, modelId: string): boolean | null {
+export function isLocalOllama(url?:string|null) {
+  return !!url && /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\]):11434(?:\/|$)/i.test(url);
+}
+
+export function inferIsFree(providerId: ProviderId, modelId: string, meta:Record<string,unknown>={}): boolean | null {
+  const price = meta.pricing as Record<string,unknown> | undefined;
+  const rates = [price?.prompt,price?.completion,price?.request,price?.image,meta.price];
+  if (meta.is_free === false || meta.isFree === false || meta.paid === true || meta.free === false ||
+      meta.requires_payment === true || rates.some(v=>Number(v)>0) || /(?:^|[-:/])(paid|premium|cloud)$/i.test(modelId)) return false;
+  if (meta.is_free === true || meta.isFree === true || meta.free === true ||
+      (price && [price.prompt,price.completion].every(v=>v!=null && String(v).trim()!=="" && Number(v)===0))) return true;
   const def = getProvider(providerId) ?? PROVIDER_DEFINITIONS[providerId];
   if (!def) return null;
   if (providerId === "openrouter" || providerId === "kilo") {
@@ -294,7 +309,11 @@ function inferIsFree(providerId: ProviderId, modelId: string): boolean | null {
       return null;
     }
   }
-  if (def.supportsFreeOnly && isFreeOnlyTierKind(def.freeTierKind)) return true;
+  if (providerId==="groq" && /^(openai\/gpt-oss-(120|20)b|qwen\/qwen3\.8-27b|allam-2-7b)$/.test(modelId)) return true;
+  const seed=def.seedModels?.find(m=>m.id===modelId);
+  if (seed?.isFree!=null) return seed.isFree;
+  // A free-capable account alone is not evidence that every listed model is free.
+  if (providerId==="custom" && isLocalOllama(getProviderKey(providerId)?.baseUrlOverride)) return true;
   return null;
 }
 
@@ -340,6 +359,8 @@ function seedProviderModels(providerId: ProviderId): number {
   if (!def?.seedModels?.length) return 0;
   let count = 0;
   for (const seed of def.seedModels) {
+    const existing = getDb().prepare("SELECT is_free FROM models WHERE provider_id=? AND upstream_id=?").get(providerId,seed.id);
+    if (existing?.is_free===0) continue;
     const isFree = seed.isFree ?? inferIsFree(providerId, seed.id);
     if (!modelPassesFreeFilter(providerId, seed.id, isFree)) continue;
     const enriched = enrichFromHint(providerId, seed.id, {
@@ -436,13 +457,13 @@ function extractUpstreamMeta(m: { id: string; [k: string]: unknown }): {
   supportsTools: boolean | null;
   supportsVision: boolean | null;
 } {
-  const ctx =
-    (typeof m.context_length === "number" && m.context_length) ||
-    (typeof m.context_window === "number" && m.context_window) ||
-    (typeof m.max_context_length === "number" && m.max_context_length) ||
-    null;
+  const ctx = metadata(m).context ?? null;
   let supportsTools: boolean | null = null;
   let supportsVision: boolean | null = null;
+  if (Array.isArray(m.supported_parameters) && m.supported_parameters.length) {
+    supportsTools = m.supported_parameters.includes("tools");
+  }
+  if (Array.isArray(m.capabilities) && m.capabilities.length) supportsTools = m.capabilities.includes("tools");
   if (typeof m.supports_tools === "boolean") supportsTools = m.supports_tools;
   if (typeof m.supports_vision === "boolean") supportsVision = m.supports_vision;
   if (m.architecture && typeof m.architecture === "object") {
@@ -477,13 +498,19 @@ export async function refreshProviderModels(providerId: ProviderId): Promise<num
       for (const m of models) {
         const arch = m.architecture as { output_modalities?: string[] } | undefined;
         const capabilities = m.capabilities as { chat?: boolean } | undefined;
-        if (m.active === false || m.supports_chat === false || capabilities?.chat === false ||
+        if ((Array.isArray(m.capabilities) && m.capabilities.includes("embedding") && !m.capabilities.includes("completion")) ||
+            m.active === false || m.supports_chat === false || capabilities?.chat === false ||
             (Array.isArray(arch?.output_modalities) && !arch.output_modalities.includes("text"))) {
           markModelRetiredByError(providerId, m.id, "Not available for chat");
           continue;
         }
-        const isFree = inferIsFree(providerId, m.id);
-        if (!modelPassesFreeFilter(providerId, m.id, isFree)) continue;
+        const isFree = inferIsFree(providerId, m.id, m);
+        if (!modelPassesFreeFilter(providerId, m.id, isFree)) {
+          getDb().prepare("UPDATE models SET is_free=?,free_checked=1 WHERE provider_id=? AND upstream_id=?")
+            .run(isFree===false ? 0 : null,providerId,m.id);
+          seen.add(m.id);
+          continue;
+        }
         const meta = extractUpstreamMeta(m as { id: string; [k: string]: unknown });
         const enriched = enrichFromHint(providerId, m.id, {
           contextLength: meta.contextLength,
@@ -500,9 +527,7 @@ export async function refreshProviderModels(providerId: ProviderId): Promise<num
           providerId,
           upstreamId: m.id,
           displayName: m.id,
-          maxCompletionTokens: [m.max_completion_tokens, m.max_output_tokens,
-            (m.top_provider as Record<string, unknown> | undefined)?.max_completion_tokens]
-            .find((v): v is number => typeof v === "number" && Number.isSafeInteger(v) && v > 0),
+          maxCompletionTokens: metadata(m).output,
           contextLength: enriched.contextLength,
           supportsTools: enriched.supportsTools,
           supportsVision: enriched.supportsVision,
@@ -525,6 +550,7 @@ export async function refreshProviderModels(providerId: ProviderId): Promise<num
       }
       if (seen.size > 0) applyModelRetirement(providerId, seen);
     } catch (err) {
+      if (err instanceof ProviderHttpError) pauseForExhaustion(providerId,err);
       const msg = err instanceof Error ? err.message : String(err);
       if (/\b(404|410|EOL|retired|no longer available)\b/i.test(msg)) {
         // Provider-level catalog failure — do not mass-retire; fall through to seeds.
@@ -532,7 +558,7 @@ export async function refreshProviderModels(providerId: ProviderId): Promise<num
     }
   }
 
-  if (count === 0) count = seedProviderModels(providerId);
+  if (count === 0 && !seen.size) count = seedProviderModels(providerId);
   return count;
 }
 
@@ -553,12 +579,16 @@ export function resolveProviderBaseUrl(
 }
 
 export function setModelPriorities(orderedIds: string[]): void {
-  const stmt = getDb().prepare("UPDATE models SET priority = ? WHERE id = ?");
-  orderedIds.forEach((id, index) => stmt.run(index + 1, id));
+  const db=getDb(),stmt=db.prepare("UPDATE models SET priority = ? WHERE id = ?");
+  db.exec("BEGIN");
+  try{
+    orderedIds.forEach((id, index) => stmt.run(index + 1, id));
+    db.exec("COMMIT");
+  }catch(error){db.exec("ROLLBACK");throw error;}
 }
 
 // Apply at read time too, so existing databases cannot route stale speech/safety entries.
-const nonChat = /whisper|transcri|embed|rerank|moderation|guard|orpheus|speech|audio|(?:^|[-/_.])(tts|stt|asr|ocr|bge|clip|flux|dall-e|imagen|image-gen|video)(?:$|[-/_.])/i;
+const nonChat = /(?:^|[-:_.\/])base$|whisper|transcri|embed|rerank|moderation|guard|orpheus|speech|audio|(?:^|[-/_.])(tts|stt|asr|ocr|bge|clip|flux|dall-e|imagen|image-gen|video)(?:$|[-/_.])/i;
 
 export function getRoutableModels(opts?: { wantsTools?: boolean }): ModelInfo[] {
   return listStoredModels().map(m => {
@@ -572,10 +602,12 @@ export function getRoutableModels(opts?: { wantsTools?: boolean }): ModelInfo[] 
   }).filter((m) => {
     if (nonChat.test(m.upstreamId)) return false;
     if (!m.enabled || m.retiredAt) return false;
+    if (isFreeOnly() && (m.freeTierKind==="paid" || m.freeTierKind==="trial_credit")) return false;
     if (!providerAllowsFreeOnly(m.providerId)) return false;
     if (!modelPassesFreeFilter(m.providerId, m.upstreamId, m.isFree)) return false;
     const key = getProviderKey(m.providerId);
     if (!key?.enabled) return false;
+    if (isFreeOnly() && isLocalOllama(key.baseUrlOverride) && (m.providerId!=="custom" || /(?:-cloud|:cloud)$/i.test(m.upstreamId))) return false;
     if (opts?.wantsTools && m.supportsTools === false) return false;
     return true;
   });

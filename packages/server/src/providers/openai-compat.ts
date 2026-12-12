@@ -1,3 +1,4 @@
+import { quotaReset, resetSeconds } from "../router/availability.js";
 import type { ChatCompletionRequest, ChatMessage, RateLimitSnapshot, UsageInfo } from "@freeflow/shared";
 import { redactSecrets } from "../security/crypto.js";
 
@@ -10,6 +11,7 @@ export interface ProviderCallOptions {
   stream?: boolean;
   temperature?: number;
   maxTokens?: number;
+  useCompletionParam?: boolean;
   tools?: unknown[];
   toolChoice?: unknown;
   parallelToolCalls?: boolean;
@@ -53,11 +55,12 @@ function parseRateLimitHeaders(headers: Headers): RateLimitSnapshot | null {
   const remainingTokens = headers.get("x-ratelimit-remaining-tokens");
   const limitRequests = headers.get("x-ratelimit-limit-requests");
   const limitTokens = headers.get("x-ratelimit-limit-tokens");
-  const retryAfter = headers.get("retry-after");
+  const retryAfter = Math.max(resetSeconds(headers.get("retry-after")) ?? 0, quotaReset(headers) ?? 0) || undefined;
   if (
     remainingRequests == null &&
     remainingTokens == null &&
     limitRequests == null &&
+    limitTokens == null &&
     retryAfter == null
   ) {
     return null;
@@ -69,7 +72,7 @@ function parseRateLimitHeaders(headers: Headers): RateLimitSnapshot | null {
     limitTokens: limitTokens != null ? Number(limitTokens) : undefined,
     resetRequests: headers.get("x-ratelimit-reset-requests") ?? undefined,
     resetTokens: headers.get("x-ratelimit-reset-tokens") ?? undefined,
-    retryAfterSeconds: retryAfter != null ? Number(retryAfter) : undefined,
+    retryAfterSeconds: retryAfter,
     source: "response_headers",
     capturedAt: new Date().toISOString(),
   };
@@ -82,7 +85,10 @@ function buildBody(opts: ProviderCallOptions): ChatCompletionRequest {
     stream: opts.stream ?? false,
   };
   if (opts.temperature != null) body.temperature = opts.temperature;
-  if (opts.maxTokens != null) body.max_tokens = opts.maxTokens;
+  if (opts.maxTokens != null) {
+    if (opts.useCompletionParam) Object.assign(body, {max_completion_tokens:opts.maxTokens});
+    else body.max_tokens = opts.maxTokens;
+  }
   if (opts.tools) body.tools = opts.tools;
   if (opts.toolChoice != null) body.tool_choice = opts.toolChoice;
   if (opts.parallelToolCalls != null) body.parallel_tool_calls = opts.parallelToolCalls;
@@ -137,9 +143,7 @@ export async function chatCompletion(opts: ProviderCallOptions): Promise<Provide
     const text = await res.text();
 
     if (!res.ok) {
-      const retryAfter = rateLimit?.retryAfterSeconds ?? (res.headers.get("retry-after") != null
-        ? Number(res.headers.get("retry-after"))
-        : undefined);
+      const retryAfter = rateLimit?.retryAfterSeconds;
       throw new ProviderHttpError(
         redactSecrets(`Upstream ${res.status}: ${text.slice(0, 400)}`),
         res.status,
@@ -150,6 +154,10 @@ export async function chatCompletion(opts: ProviderCallOptions): Promise<Provide
     }
 
     const json = JSON.parse(text) as ProviderCompletionResult & { safeguard_results?: unknown };
+    if (!Array.isArray(json.choices) || !json.choices.length) {
+      const code = Number((json as {error?:{code?:number}}).error?.code);
+      throw new ProviderHttpError("No chat choices returned", code >= 400 && code <= 599 ? code : "error" in json ? 400 : 502, text, rateLimit?.retryAfterSeconds, rateLimit);
+    }
     return {
       id: json.id ?? "chatcmpl_unknown",
       model: json.model ?? opts.model,
@@ -226,16 +234,21 @@ export async function* streamChatCompletion(
         if (!trimmed.startsWith("data:")) continue;
         const data = trimmed.slice(5).trim();
         if (data === "[DONE]") return;
-        try {
-          const chunk = JSON.parse(data);
-          yield { chunk, rateLimit, status: res.status };
-        } catch {
-          // ignore malformed SSE lines
+        let chunk;
+        try { chunk = JSON.parse(data); } catch { continue; }
+        if (chunk.error) {
+          const code = Number(chunk.error.code ?? chunk.error.status);
+          throw new ProviderHttpError("Upstream stream error", code >= 400 && code <= 599 ? code : 400, data, rateLimit?.retryAfterSeconds, rateLimit);
         }
+        // Role-only preambles are not output. A later SSE error can still fail over.
+        if (chunk.choices?.length && chunk.choices.every((c: {delta?:Record<string,unknown>;finish_reason?:string}) =>
+          !c.finish_reason && !c.delta?.content && !c.delta?.tool_calls && Object.keys(c.delta ?? {}).every(k=>["role","content"].includes(k)))) continue;
+        yield { chunk, rateLimit, status: res.status };
       }
     }
   } finally {
     clearTimeout(timer);
+    controller.abort();
   }
 }
 
@@ -259,6 +272,7 @@ export async function listModels(
         redactSecrets(`List models ${res.status}: ${text.slice(0, 200)}`),
         res.status,
         text,
+        parseRateLimitHeaders(res.headers)?.retryAfterSeconds,
       );
     }
     const json = (await res.json()) as {

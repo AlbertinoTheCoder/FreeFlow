@@ -1,3 +1,4 @@
+import { clearProviderPause, providerStatus, pauseForExhaustion } from "../router/availability.js";
 import { Hono } from "hono";
 import {
   PROVIDER_DEFINITIONS,
@@ -12,6 +13,7 @@ import { encryptSecret, generateGatewayKey, secretStorageMode } from "../securit
 import { getGatewayKey } from "../security/auth.js";
 import {
   getAnthropicModelMap,
+  getRoutableModels, inferIsFree, modelPassesFreeFilter,
   listStoredModels,
   refreshProviderModels,
   resolveProviderBaseUrl,
@@ -20,7 +22,7 @@ import {
   upsertModel,
 } from "../router/models.js";
 import { listActiveCooldowns } from "../router/cooldown.js";
-import { chatCompletion, listModels } from "../providers/openai-compat.js";
+import { ProviderHttpError, listModels } from "../providers/openai-compat.js";
 import {
   claudeIntegrationStatus,
   launchClaudeCode,
@@ -43,9 +45,17 @@ import {
 } from "../services/health-checker.js";
 import { syncFreeFlowCatalog } from "../services/catalog-sync.js";
 
+import { automaticPriority, rankModels } from "../router/rank.js";
+
 export const adminRoutes = new Hono();
 
 adminRoutes.get("/overview", (c) => {
+  const originalModels=listStoredModels({includeRetired:true});
+  const auto=automaticPriority();
+  const cooldowns=listActiveCooldowns();
+  const routes=getRoutableModels();
+  const ranked=rankModels(originalModels,new Set(routes.map(m=>m.id)));
+  const rankings=new Map(ranked.map(m=>[m.id,m.ranking]));
   const healthMap = new Map(getProviderHealth().map((h) => [h.providerId, h]));
   const providers = listProviders({ includeRetired: false })
     .map((def) => {
@@ -57,6 +67,8 @@ adminRoutes.get("/overview", (c) => {
         id: def.id,
         name: def.name,
         configured: Boolean(row),
+        availability:providerStatus(def.id,row?.enabled===1,health?.healthy ?? null,
+          routes.filter(m=>m.providerId===def.id).map(m=>m.upstreamId),cooldowns),
         enabled: row ? row.enabled === 1 : false,
         supportsFreeOnly: def.supportsFreeOnly,
         freeTierKind: def.freeTierKind,
@@ -101,15 +113,16 @@ adminRoutes.get("/overview", (c) => {
 
   return c.json({
     providers,
-    models: listStoredModels({ includeRetired: true }),
+    models: auto ? ranked : originalModels.map(m=>({...m,ranking:rankings.get(m.id)})),
     recentRequests: recent,
     tokenUsageDaily: usage,
-    cooldowns: listActiveCooldowns(),
+    cooldowns,
     config: {
       host: getSetting("host"),
       port: Number(getSetting("port")),
       freeOnly: getSetting("free_only") !== "0",
       maxFallbackAttempts: Number(getSetting("max_fallback_attempts")),
+      automaticPriority: auto,
     },
     catalog: {
       counts: providerCountByTier(),
@@ -148,11 +161,13 @@ adminRoutes.post("/gateway-key/rotate", (c) => {
 adminRoutes.put("/config", async (c) => {
   const body = await c.req.json<{
     freeOnly?: boolean;
+    automaticPriority?: boolean;
     maxFallbackAttempts?: number;
     host?: string;
     port?: number;
   }>();
   if (body.freeOnly != null) setSetting("free_only", body.freeOnly ? "1" : "0");
+  if (typeof body.automaticPriority==="boolean") setSetting("automatic_priority",body.automaticPriority?"1":"0");
   if (body.maxFallbackAttempts != null) {
     setSetting("max_fallback_attempts", String(body.maxFallbackAttempts));
   }
@@ -238,6 +253,17 @@ adminRoutes.delete("/provider-keys/:id", (c) => {
   return c.json({ ok: true });
 });
 
+adminRoutes.post("/providers/:id/refresh-status", (c) => {
+  const id=c.req.param("id");
+  if (!getDb().prepare("SELECT 1 FROM provider_keys WHERE provider_id=?").get(id)) {
+    return c.json({error:"Provider not configured"},404);
+  }
+  // Manual reset permits the next real request. A model list cannot prove credit availability.
+  clearProviderPause(id);
+  getDb().prepare("DELETE FROM provider_health WHERE provider_id=?").run(id);
+  return c.json({ok:true});
+});
+
 adminRoutes.post("/providers/:id/test", async (c) => {
   const id = c.req.param("id") as ProviderId;
   const def = getProvider(id) ?? PROVIDER_DEFINITIONS[id];
@@ -260,26 +286,8 @@ adminRoutes.post("/providers/:id/test", async (c) => {
       sample: models.slice(0, 5).map((m) => m.id),
     });
   } catch (err) {
-    // Fallback: try a tiny chat if /models fails
-    try {
-      await chatCompletion({
-        baseUrl,
-        apiKey,
-        model: "auto",
-        messages: [{ role: "user", content: "hi" }],
-        timeoutMs: 20_000,
-        maxTokens: 1,
-        extraHeaders: def.extraHeaders,
-      });
-      return c.json({ ok: true, latencyMs: Date.now() - started, note: "chat probe" });
-    } catch (err2) {
-      return c.json({
-        ok: false,
-        latencyMs: Date.now() - started,
-        error: err2 instanceof Error ? err2.message : String(err2),
-        listError: err instanceof Error ? err.message : String(err),
-      });
-    }
+    if (err instanceof ProviderHttpError) pauseForExhaustion(id,err);
+    return c.json({ok:false,latencyMs:Date.now()-started,error:"Provider model list unavailable. Check provider status."});
   }
 });
 
@@ -301,9 +309,23 @@ adminRoutes.post("/models/refresh", async (c) => {
 });
 
 adminRoutes.put("/models/priority", async (c) => {
+  if(automaticPriority())return c.json({error:"Disable automatic priority before moving models"},409);
   const body = await c.req.json<{ orderedIds: string[] }>();
-  setModelPriorities(body.orderedIds ?? []);
-  return c.json({ models: listStoredModels({ includeRetired: true }) });
+  if(!Array.isArray(body.orderedIds)||body.orderedIds.length>20000||
+     body.orderedIds.some(id=>typeof id!=="string"))return c.json({error:"Invalid priority list"},400);
+  const current=listStoredModels({includeRetired:true}).map(m=>m.id);
+  const next=[...new Set(body.orderedIds.filter(id=>current.includes(id)))];
+  const chosen=new Set(next);
+  setModelPriorities([...next,...current.filter(id=>!chosen.has(id))]);
+  return c.json({ ok:true });
+});
+adminRoutes.post("/models/auto-sort", (c)=>{
+  if(!automaticPriority()){
+    const current=listStoredModels({includeRetired:true});
+    const ranked=rankModels(current,new Set(getRoutableModels().map(m=>m.id)));
+    setModelPriorities(ranked.map(m=>m.id));
+  }
+  return c.json({ok:true});
 });
 
 adminRoutes.get("/logs", (c) => {
@@ -407,17 +429,19 @@ adminRoutes.post("/providers/:id/connect", async (c) => {
 
   const started = Date.now();
   try {
-    let listed: { id: string }[] = [];
+    let listed: Awaited<ReturnType<typeof listModels>> = [];
     try {
       listed = await listModels(baseUrl, secretToStore, def.extraHeaders, 25_000);
-    } catch {
+    } catch (err) {
+      if (err instanceof ProviderHttpError) pauseForExhaustion(id,err);
       listed = [];
     }
 
     let discovered = 0;
     if (id === "custom") {
       for (const m of listed.slice(0, 200)) {
-        discovered += 1;
+        const isFree=inferIsFree(id,m.id,m);
+        if(modelPassesFreeFilter(id,m.id,isFree)) discovered += 1;
         upsertModel({
           id: `custom/${m.id}`,
           providerId: "custom",
@@ -425,7 +449,7 @@ adminRoutes.post("/providers/:id/connect", async (c) => {
           displayName: m.id,
           contextLength: null,
           supportsTools: null,
-          isFree: true,
+          isFree,
         });
       }
     } else {

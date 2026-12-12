@@ -12,7 +12,8 @@ export function setCooldown(
        VALUES (?, ?, ?, ?)
        ON CONFLICT(provider_id, model_key) DO UPDATE SET
          until_ms = excluded.until_ms,
-         reason = excluded.reason`,
+         reason = excluded.reason
+       WHERE cooldowns.until_ms <= excluded.until_ms`,
     )
     .run(providerId, modelKey, untilMs, reason);
 }

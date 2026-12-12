@@ -1,7 +1,9 @@
+import { isCoolingDown, setCooldown } from "../router/cooldown.js";
+import { pauseForExhaustion } from "../router/availability.js";
 import { PROVIDER_DEFINITIONS, getProvider, type ProviderId } from "@freeflow/shared";
 import { getDb, getSetting } from "../db/schema.js";
-import { getProviderKey } from "../router/models.js";
-import { listModels, chatCompletion } from "../providers/openai-compat.js";
+import { getProviderKey, getRoutableModels } from "../router/models.js";
+import { listModels, chatCompletion, ProviderHttpError } from "../providers/openai-compat.js";
 import { redactSecrets } from "../security/crypto.js";
 
 export interface ProviderHealthRow {
@@ -82,7 +84,7 @@ function mapHealth(row: {
   };
 }
 
-function writeHealth(
+export function writeHealth(
   providerId: string,
   ok: boolean,
   latencyMs: number,
@@ -128,6 +130,11 @@ export async function checkProviderHealth(providerId: ProviderId): Promise<Provi
     return getProviderHealth(providerId)[0]!;
   }
 
+  const paused=isCoolingDown(providerId,"*");
+  if (paused.cooling) {
+    // Do not turn a temporary routing pause into a stale health failure.
+    return getProviderHealth(providerId)[0]!;
+  }
   const started = Date.now();
   let listError: string | null = null;
 
@@ -137,12 +144,17 @@ export async function checkProviderHealth(providerId: ProviderId): Promise<Provi
       writeHealth(providerId, true, Date.now() - started, null);
       return getProviderHealth(providerId)[0]!;
     } catch (err) {
+      if (err instanceof ProviderHttpError && (pauseForExhaustion(providerId,err) || err.status===429)) {
+        if (err.status===429) setCooldown(providerId,"*",Date.now()+(err.retryAfterSeconds||60)*1000,"HTTP 429");
+        return getProviderHealth(providerId)[0]!;
+      }
       listError = err instanceof Error ? err.message : String(err);
     }
   }
 
   try {
-    const seed = def.seedModels?.[0]?.id ?? "auto";
+    const seed=getRoutableModels().find(m=>m.providerId===providerId && !isCoolingDown(providerId,m.upstreamId).cooling)?.upstreamId;
+    if (!seed) throw new Error("No eligible model for health check");
     await chatCompletion({
       baseUrl,
       apiKey: key.apiKey,
@@ -155,6 +167,10 @@ export async function checkProviderHealth(providerId: ProviderId): Promise<Provi
     writeHealth(providerId, true, Date.now() - started, null);
     return getProviderHealth(providerId)[0]!;
   } catch (err2) {
+    if (err2 instanceof ProviderHttpError) {
+      if (pauseForExhaustion(providerId,err2)) return getProviderHealth(providerId)[0]!;
+      if (err2.status===429) setCooldown(providerId,"*",Date.now()+(err2.retryAfterSeconds||60)*1000,"HTTP 429");
+    }
     const msg = err2 instanceof Error ? err2.message : String(err2);
     writeHealth(
       providerId,

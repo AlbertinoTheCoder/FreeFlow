@@ -20,6 +20,12 @@ export interface Overview {
     id: string;
     name: string;
     configured: boolean;
+    availability: {
+      state: "disabled" | "filtered" | "auth" | "payment" | "credits" | "limited" | "partial" | "outage" | "available" | "unknown";
+      label: string;
+      paused: boolean;
+      until: number | null;
+    };
     enabled: boolean;
     supportsFreeOnly: boolean;
     freeTierKind?: FreeTierKind;
@@ -48,6 +54,11 @@ export interface Overview {
     supportsTools?: boolean | null;
     supportsVision?: boolean | null;
     codingScore?: number | null;
+    ranking?: {
+      score:number; available:boolean; reasons:string[];
+      benchmark:{name:string;percent:number;source:string;condition:string}|null;
+      quota:{requests:number|null;tokens:number|null;source:string;until:number}|null;
+    };
     freeTierKind?: FreeTierKind | null;
     rateLimits?: { rpm?: number; rpd?: number; tpm?: number; tpd?: number } | null;
     retiredAt?: string | null;
@@ -57,7 +68,7 @@ export interface Overview {
   recentRequests: Array<Record<string, unknown>>;
   tokenUsageDaily: Array<Record<string, unknown>>;
   cooldowns: Array<Record<string, unknown>>;
-  config: { host: string | null; port: number; freeOnly: boolean; maxFallbackAttempts?: number };
+  config: { host: string | null; port: number; freeOnly: boolean; maxFallbackAttempts?: number; automaticPriority?: boolean };
   catalog?: {
     counts: Record<FreeTierKind, number>;
     total: number;

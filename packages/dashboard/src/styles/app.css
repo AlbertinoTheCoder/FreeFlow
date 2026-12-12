@@ -586,3 +586,19 @@ pre.code {
     padding: 24px 18px 48px;
   }
 }
+
+.ranking-toggle { display:inline-flex; gap:0.45rem; align-items:center; white-space:nowrap; }
+.ranking-detail { min-width:0; max-width:32rem; overflow-wrap:anywhere; }
+.ranking-detail summary { cursor:pointer; }
+.ranking-detail ul { margin:0.7rem 0; padding-left:1.15rem; }
+.request-history { table-layout:fixed; min-width:54rem; }
+.request-history .when { width:5.3rem; }
+.request-history .model { width:11rem; }
+.request-history .provider { width:8rem; }
+.request-history .status { width:4.7rem; }
+.request-history .latency { width:5.5rem; }
+.request-history .tokens { width:6.5rem; }
+.request-history th,.request-history td { white-space:normal; overflow-wrap:anywhere; }
+.request-history td:nth-child(1),.request-history td:nth-child(4),.request-history td:nth-child(5) { white-space:nowrap; }
+.request-history details summary { cursor:pointer; }
+.request-history details div { margin-top:0.5rem; white-space:pre-wrap; overflow-wrap:anywhere; }

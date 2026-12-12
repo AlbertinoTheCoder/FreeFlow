@@ -10,7 +10,7 @@ import { modelsRoutes } from "./api/models.js";
 import { adminRoutes } from "./api/admin.js";
 import { getSetting } from "./db/schema.js";
 
-const APP_VERSION = "0.1.1";
+const APP_VERSION = "0.1.2";
 
 export function createApp(): Hono {
   const app = new Hono();
