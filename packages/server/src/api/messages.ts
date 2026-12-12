@@ -69,6 +69,16 @@ const messagesSchema = z
   })
   .passthrough();
 
+function errorType(status: number) {
+  if (status === 429) return "rate_limit_error";
+  if (status === 529) return "overloaded_error";
+  if (status === 401) return "authentication_error";
+  if (status === 403) return "permission_error";
+  if (status === 404) return "not_found_error";
+  if (status === 413) return "request_too_large";
+  return status < 500 ? "invalid_request_error" : "api_error";
+}
+
 function anthropicError(status: number, type: string, message: string) {
   return Response.json({ type: "error", error: { type, message } }, { status });
 }
@@ -117,18 +127,6 @@ messagesRoutes.post("/messages", async (c) => {
     },
   );
 
-  // Collect tool_use ids already present as tool_result in the conversation —
-  // used to avoid duplicate tool execution on retries.
-  const executedToolCallIds = new Set<string>();
-  for (const m of body.messages) {
-    if (typeof m.content === "string") continue;
-    for (const b of m.content) {
-      if (b.type === "tool_result" && b.tool_use_id) {
-        executedToolCallIds.add(String(b.tool_use_id));
-      }
-    }
-  }
-
   const dispatchReq = {
     messages: converted.messages,
     requestedModel: routeModel,
@@ -142,7 +140,7 @@ messagesRoutes.post("/messages", async (c) => {
     stop: body.stop_sequences,
     wantsTools: converted.wantsTools,
     sessionId,
-    executedToolCallIds,
+
   };
 
   if (body.stream) {
@@ -170,7 +168,7 @@ messagesRoutes.post("/messages", async (c) => {
       });
       return anthropicError(
         status === 429 ? 429 : status,
-        status === 429 ? "rate_limit_error" : "overloaded_error",
+        errorType(status),
         message,
       );
     }
@@ -277,7 +275,7 @@ messagesRoutes.post("/messages", async (c) => {
     });
     return anthropicError(
       dispatched.status === 429 ? 429 : dispatched.status,
-      dispatched.status === 429 ? "rate_limit_error" : "overloaded_error",
+      errorType(dispatched.status),
       dispatched.error,
     );
   }

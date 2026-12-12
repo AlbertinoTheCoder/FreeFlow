@@ -144,6 +144,7 @@ function migrate(database: DatabaseSync): void {
   `);
 
   ensureColumn(database, "models", "supports_vision", "supports_vision INTEGER");
+  ensureColumn(database, "models", "max_completion_tokens", "max_completion_tokens INTEGER");
   ensureColumn(database, "models", "rpm", "rpm INTEGER");
   ensureColumn(database, "models", "rpd", "rpd INTEGER");
   ensureColumn(database, "models", "tpm", "tpm INTEGER");

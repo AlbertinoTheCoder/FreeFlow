@@ -44,8 +44,6 @@ export interface DispatchRequest {
   wantsTools?: boolean;
   sessionId?: string;
   signal?: AbortSignal;
-  /** Prevent re-executing the same tool call ids across retries. */
-  executedToolCallIds?: Set<string>;
 }
 
 export interface DispatchSuccess {
@@ -92,7 +90,7 @@ function setSticky(sessionId: string | undefined, modelId: string, scope = "auto
 function buildCandidates(req: DispatchRequest): RouteCandidate[] {
   const resolved = resolveAnthropicModel(req.requestedModel);
   const target = resolved.target;
-  const models = getRoutableModels({ wantsTools: req.wantsTools });
+  const models = getRoutableModels({ wantsTools: req.wantsTools || Boolean(req.tools?.length) });
 
   let filtered = models;
   if (target !== "auto" && !target.startsWith("auto:")) {
@@ -117,8 +115,7 @@ function buildCandidates(req: DispatchRequest): RouteCandidate[] {
 
   const out: RouteCandidate[] = [];
   for (const model of filtered) {
-    const cool = isCoolingDown(model.providerId, model.upstreamId);
-    if (cool.cooling) continue;
+
     const key = getProviderKey(model.providerId);
     if (!key?.enabled) continue;
     const def = getProvider(model.providerId) ?? PROVIDER_DEFINITIONS[model.providerId];
@@ -133,36 +130,38 @@ function buildCandidates(req: DispatchRequest): RouteCandidate[] {
       extraHeaders: def.extraHeaders,
     });
   }
+  if (req.wantsTools || req.tools?.length) {
+    out.sort((a,b) => Number(b.model.supportsTools === true) - Number(a.model.supportsTools === true));
+  }
   return out;
 }
 
 function cooldownSeconds(err: ProviderHttpError): number {
   if (err.retryAfterSeconds && Number.isFinite(err.retryAfterSeconds)) {
-    return Math.max(1, Math.min(err.retryAfterSeconds, 3600));
+    return Math.max(1, Math.ceil(err.retryAfterSeconds));
   }
   const def = Number(getSetting("cooldown_default_seconds") ?? "60");
   return def;
 }
 
 function shouldFailover(status: number): boolean {
-  return status === 429 || status === 503 || status === 502 || status === 500 || status === 408;
+  return status === 429 || status >= 500 || status === 408;
 }
 
-/**
- * Strip assistant tool_calls that were already executed client-side so retries
- * do not ask the model to re-issue the same tool invocation.
- */
-export function stripExecutedToolCalls(
-  messages: ChatMessage[],
-  executedIds: Set<string> | undefined,
-): ChatMessage[] {
-  if (!executedIds || executedIds.size === 0) return messages;
-  return messages.map((m) => {
-    if (m.role !== "assistant" || !m.tool_calls?.length) return m;
-    const kept = m.tool_calls.filter((t) => !executedIds.has(t.id));
-    if (kept.length === m.tool_calls.length) return m;
-    return { ...m, tool_calls: kept.length ? kept : undefined };
-  });
+// Groq free quotas are per model. Reserve locally before awaiting network I/O,
+// then reconcile with the account-wide remaining tokens returned by Groq.
+const budgets = new Map<string, { requests: number[]; tokens: number; at: number; limit: number }>();
+
+function groqBudget(model: ModelInfo) {
+  if (model.providerId !== "groq" || !isFreeOnly() ||
+      !/^(openai\/gpt-oss-(120|20)b|qwen\/qwen3\.8-27b)$/.test(model.upstreamId)) return;
+  const now = Date.now();
+  const budget = budgets.get(model.id) ?? { requests: [] as number[], tokens: 8000, at: now, limit: 8000 };
+  budget.requests = budget.requests.filter(t => t > now - 60000);
+  budget.tokens = Math.min(budget.limit, budget.tokens + (now - budget.at) * budget.limit / 60000);
+  budget.at = now;
+  budgets.set(model.id, budget);
+  return budget;
 }
 
 export async function dispatchCompletion(
@@ -171,7 +170,10 @@ export async function dispatchCompletion(
   const maxAttempts = Number(getSetting("max_fallback_attempts") ?? "8");
   const timeoutMs = Number(getSetting("request_timeout_ms") ?? "120000");
   const candidates = buildCandidates(req);
-  const messages = stripExecutedToolCalls(req.messages, req.executedToolCallIds);
+  // A tool result must retain its matching assistant call on every attempt.
+  const messages = req.messages;
+  const prompt = JSON.stringify({ messages, tools: req.tools, tool_choice: req.toolChoice });
+  const inputTokens = Math.ceil(Buffer.byteLength(prompt) / 3) + messages.length * 4 + 32;
 
   if (candidates.length === 0) {
     return {
@@ -190,7 +192,59 @@ export async function dispatchCompletion(
 
   for (const candidate of candidates) {
     if (attempts >= maxAttempts) break;
+    const model = candidate.model;
+    const cool = isCoolingDown(model.providerId, model.upstreamId);
+    if (cool.cooling) {
+      if (!attempts && cool.reason === "HTTP 429") {
+        lastStatus = 429;
+        lastError = "Model rate limit reached";
+        retryAfter = Math.min(retryAfter ?? Infinity, Math.ceil((cool.untilMs! - Date.now()) / 1000));
+      }
+      continue;
+    }
+    const available = (model.contextLength ?? Infinity) - inputTokens;
+    const cap = Math.min(model.maxCompletionTokens ?? Infinity, available);
+    if (cap < 1) {
+      if (!attempts && lastStatus !== 429) {
+        lastStatus = 400;
+        lastError = "Input exceeds model context window";
+      }
+      continue;
+    }
+    const budget = groqBudget(model);
+    if (budget && inputTokens >= budget.limit) {
+      if (!attempts && lastStatus !== 429) {
+        lastStatus = 413;
+        lastError = "Estimated input exceeds Groq free TPM. Shorten the conversation or use Claude Code simple mode.";
+      }
+      continue;
+    }
+    if (budget && (budget.requests.length >= 30 || budget.tokens < inputTokens + 1)) {
+      if (!attempts) {
+        lastStatus = 429;
+        lastError = "Groq free rate limit reached";
+        const wait = Math.max(1, (budget.requests[0] ?? 0) + 60000 - Date.now(),
+          (inputTokens + 1 - budget.tokens) * 60000 / budget.limit);
+        retryAfter = Math.min(retryAfter ?? Infinity, Math.ceil(wait / 1000));
+      }
+      continue;
+    }
+    const maxTokens = Math.min(req.maxTokens ?? 1024, cap,
+      budget ? Math.floor(budget.tokens - inputTokens) : Infinity);
+    if (budget) {
+      budget.requests.push(Date.now());
+      budget.tokens -= inputTokens;
+    }
+    function reconcile(snapshot: import("@freeflow/shared").RateLimitSnapshot | null) {
+      if (!budget || !snapshot) return;
+      if (snapshot.limitTokens && snapshot.limitTokens > 0) budget.limit = snapshot.limitTokens;
+      if (snapshot.remainingTokens != null && Number.isFinite(snapshot.remainingTokens)) {
+        budget.tokens = Math.min(budget.tokens, snapshot.remainingTokens);
+        budget.at = Date.now();
+      }
+    }
     attempts += 1;
+    retryAfter = undefined;
 
     const freeGuard = (modelId: string) => {
       if (!isFreeOnly()) return true;
@@ -206,7 +260,7 @@ export async function dispatchCompletion(
           messages,
           timeoutMs,
           temperature: req.temperature,
-          maxTokens: req.maxTokens,
+          maxTokens,
           tools: req.tools,
           toolChoice: req.toolChoice,
           parallelToolCalls: req.parallelToolCalls,
@@ -217,7 +271,13 @@ export async function dispatchCompletion(
           freeOnlyModelGuard: freeGuard,
         });
 
+        // Force HTTP negotiation before committing the downstream SSE response.
+        const first = await gen.next();
+        if (first.done) throw new Error("Empty upstream stream");
+        reconcile(first.value.rateLimit);
+        const initialChunk = first.value.chunk;
         async function* mapped() {
+          yield initialChunk;
           for await (const item of gen) {
             yield item.chunk;
           }
@@ -247,7 +307,7 @@ export async function dispatchCompletion(
         messages,
         timeoutMs,
         temperature: req.temperature,
-        maxTokens: req.maxTokens,
+        maxTokens,
         tools: req.tools,
         toolChoice: req.toolChoice,
         parallelToolCalls: req.parallelToolCalls,
@@ -258,15 +318,18 @@ export async function dispatchCompletion(
         freeOnlyModelGuard: freeGuard,
       });
 
+      reconcile(result.rateLimit);
       setSticky(req.sessionId, candidate.model.id);
       return { ok: true, result, candidate, attempts };
     } catch (err) {
       if (err instanceof ProviderHttpError) {
+        reconcile(err.rateLimit);
         lastError = redactSecrets(err.message);
         lastStatus = err.status;
         retryAfter = err.retryAfterSeconds;
         if (shouldFailover(err.status)) {
           const seconds = cooldownSeconds(err);
+          if (err.status === 429) retryAfter = seconds;
           setCooldown(
             candidate.model.providerId,
             candidate.model.upstreamId,
@@ -275,6 +338,7 @@ export async function dispatchCompletion(
           );
           continue;
         }
+        if (err.status !== 401 && err.status !== 403) break;
         // Non-retryable (auth etc.) — try next provider still, but cool briefly on 401/403
         if (err.status === 401 || err.status === 403) {
           setCooldown(
@@ -295,7 +359,7 @@ export async function dispatchCompletion(
   return {
     ok: false,
     error: lastError,
-    status: lastStatus === 429 ? 429 : 503,
+    status: lastStatus,
     attempts,
     retryAfterSeconds: retryAfter,
   };

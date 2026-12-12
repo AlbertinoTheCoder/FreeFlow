@@ -97,7 +97,7 @@ type HealthPayload = {
 
 async function readHealth(origin: string): Promise<HealthPayload | null> {
   try {
-    const res = await fetch(`${origin}/health`);
+    const res = await fetch(`${origin}/health`, { signal: AbortSignal.timeout(1500) });
     if (!res.ok) return null;
     return (await res.json()) as HealthPayload;
   } catch {
@@ -114,56 +114,17 @@ function isCatalogAwareGateway(health: HealthPayload | null): boolean {
   );
 }
 
-async function waitForHealth(origin: string, timeoutMs = 30_000): Promise<void> {
+async function waitForHealth(origin: string, child: ChildProcess, timeoutMs = 30_000): Promise<void> {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
+    if (child.exitCode !== null || child.signalCode || !child.pid) {
+      throw new Error(`Gateway exited during startup (${child.exitCode ?? child.signalCode ?? "spawn failure"}). Check port and packaged dependencies.`);
+    }
     const health = await readHealth(origin);
     if (isCatalogAwareGateway(health)) return;
     await new Promise((r) => setTimeout(r, 200));
   }
   throw new Error("Gateway did not become healthy in time.");
-}
-
-/** Free localhost port so a stale/old FreeFlow gateway cannot shadow the new build. */
-async function freeGatewayPort(port: number): Promise<void> {
-  if (process.platform === "win32") {
-    try {
-      const out = await new Promise<string>((resolve) => {
-        const child = spawn("netstat", ["-ano"], { windowsHide: true });
-        let buf = "";
-        child.stdout?.on("data", (d) => {
-          buf += String(d);
-        });
-        child.on("close", () => resolve(buf));
-        child.on("error", () => resolve(""));
-      });
-      const pids = new Set<number>();
-      for (const line of out.split(/\r?\n/)) {
-        if (!line.includes(`:${port}`) || !line.includes("LISTENING")) continue;
-        const parts = line.trim().split(/\s+/);
-        const pid = Number(parts[parts.length - 1]);
-        if (pid > 0) pids.add(pid);
-      }
-      for (const pid of pids) {
-        spawn("taskkill", ["/pid", String(pid), "/T", "/F"], {
-          windowsHide: true,
-          stdio: "ignore",
-        });
-      }
-    } catch {
-      /* ignore */
-    }
-  } else {
-    try {
-      spawn("sh", ["-c", `fuser -k ${port}/tcp 2>/dev/null || true`], {
-        stdio: "ignore",
-      });
-    } catch {
-      /* ignore */
-    }
-  }
-  // Give the OS a moment to release the bind.
-  await new Promise((r) => setTimeout(r, 400));
 }
 
 function startGateway(): ChildProcess {
@@ -224,9 +185,10 @@ function startGateway(): ChildProcess {
     }
   });
 
+  child.on("error", (err: NodeJS.ErrnoException) => console.error("Gateway spawn failed", err.code));
   child.on("exit", (code) => {
     gatewayProc = null;
-    if (!quitting) {
+    if (!quitting && mainWindow) {
       dialog.showErrorBox(
         "FreeFlow gateway stopped",
         `The local API gateway exited unexpectedly (code ${code}).`,
@@ -349,16 +311,9 @@ app.whenReady().then(async () => {
     // Old builds (~15 hardcoded providers) must be replaced, not attached to.
     const existing = await readHealth(gatewayOrigin);
     if (!isCatalogAwareGateway(existing)) {
-      if (existing) {
-        console.log(
-          "[desktop] Replacing stale gateway on port",
-          port,
-          `(catalogProviders=${String(existing.catalogProviders ?? "missing")})`,
-        );
-      }
-      await freeGatewayPort(port);
+      if (existing) throw new Error(`Port ${port} already has an incompatible gateway. Close it and retry.`);
       gatewayProc = startGateway();
-      await waitForHealth(gatewayOrigin);
+      await waitForHealth(gatewayOrigin, gatewayProc);
     }
 
     createTray();

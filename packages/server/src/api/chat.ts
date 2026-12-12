@@ -11,7 +11,8 @@ const chatSchema = z
     messages: z.array(z.record(z.string(), z.unknown())).min(1),
     stream: z.boolean().optional(),
     temperature: z.number().optional(),
-    max_tokens: z.number().optional(),
+    max_tokens: z.number().int().positive().optional(),
+    max_completion_tokens: z.number().int().positive().optional(),
     tools: z.array(z.unknown()).optional(),
     tool_choice: z.unknown().optional(),
     parallel_tool_calls: z.boolean().optional(),
@@ -42,7 +43,7 @@ chatRoutes.post("/chat/completions", async (c) => {
     requestedModel: model,
     stream: body.stream === true,
     temperature: body.temperature,
-    maxTokens: body.max_tokens,
+    maxTokens: body.max_completion_tokens ?? body.max_tokens,
     tools: body.tools,
     toolChoice: body.tool_choice,
     parallelToolCalls: body.parallel_tool_calls,
@@ -53,6 +54,7 @@ chatRoutes.post("/chat/completions", async (c) => {
   });
 
   if (!dispatched.ok) {
+    if (dispatched.retryAfterSeconds) c.header("retry-after", String(Math.ceil(dispatched.retryAfterSeconds)));
     logRequest({
       surface: "openai chat",
       modelRequested: model,

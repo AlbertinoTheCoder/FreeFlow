@@ -10,6 +10,15 @@ import { claudeBackupPath } from "../paths.js";
 import { getGatewayKey } from "../security/auth.js";
 import { getSetting } from "../db/schema.js";
 
+import { getRoutableModels, isFreeOnly } from "../router/models.js";
+
+// Stock Claude Code sends more than Groq free's 8k TPM before the first turn.
+function claudeBudgetEnv(): Record<string, string> {
+  const models = getRoutableModels();
+  return isFreeOnly() && models.length && models.every(m => m.providerId === "groq")
+    ? { CLAUDE_CODE_SIMPLE: "1" } : {};
+}
+
 export interface ClaudeSettingsFile {
   env?: Record<string, string>;
   [key: string]: unknown;
@@ -69,6 +78,7 @@ export function setupClaudeCode(opts?: {
   const url = opts?.url ?? gatewayOrigin();
   const key = getGatewayKey();
   const env: Record<string, string> = {
+    ...claudeBudgetEnv(),
     ANTHROPIC_BASE_URL: url,
     ANTHROPIC_AUTH_TOKEN: key,
     // Required for auto-mode behind non-Anthropic gateways (Anthropic docs / FreeLLMAPI).
@@ -158,6 +168,7 @@ export function launchClaudeCode(cwd?: string): {
   const key = getGatewayKey();
   const env = {
     ...process.env,
+    ...claudeBudgetEnv(),
     ANTHROPIC_BASE_URL: url,
     ANTHROPIC_AUTH_TOKEN: key,
     CLAUDE_CODE_AUTO_MODE_SERVER: "0",

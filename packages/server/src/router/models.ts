@@ -100,6 +100,7 @@ export function computeCodingScore(opts: {
 }
 
 export function upsertModel(model: {
+  maxCompletionTokens?: number | null;
   id: string;
   providerId: ProviderId;
   upstreamId: string;
@@ -144,13 +145,14 @@ export function upsertModel(model: {
   getDb()
     .prepare(
       `INSERT INTO models (
-        id, provider_id, upstream_id, display_name, context_length,
+        id, provider_id, upstream_id, display_name, context_length, max_completion_tokens,
         supports_tools, supports_vision, is_free, priority, enabled, last_seen_at,
         coding_score, free_tier_kind, rpm, rpd, tpm, tpd, source, miss_count, retired_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL)
       ON CONFLICT(id) DO UPDATE SET
         upstream_id = excluded.upstream_id,
         display_name = excluded.display_name,
+        max_completion_tokens = COALESCE(excluded.max_completion_tokens, models.max_completion_tokens),
         context_length = COALESCE(excluded.context_length, models.context_length),
         supports_tools = COALESCE(excluded.supports_tools, models.supports_tools),
         supports_vision = COALESCE(excluded.supports_vision, models.supports_vision),
@@ -171,7 +173,7 @@ export function upsertModel(model: {
       model.providerId,
       model.upstreamId,
       model.displayName,
-      model.contextLength,
+      model.contextLength, model.maxCompletionTokens ?? null,
       model.supportsTools == null ? null : model.supportsTools ? 1 : 0,
       model.supportsVision == null ? null : model.supportsVision ? 1 : 0,
       model.isFree == null ? null : model.isFree ? 1 : 0,
@@ -194,6 +196,7 @@ function mapModelRow(r: {
   provider_id: string;
   upstream_id: string;
   display_name: string;
+  max_completion_tokens: number | null;
   context_length: number | null;
   supports_tools: number | null;
   supports_vision: number | null;
@@ -226,6 +229,7 @@ function mapModelRow(r: {
     upstreamId: r.upstream_id,
     displayName: r.display_name,
     contextLength: r.context_length,
+    maxCompletionTokens: r.max_completion_tokens,
     supportsTools: r.supports_tools == null ? null : r.supports_tools === 1,
     supportsVision: r.supports_vision == null ? null : r.supports_vision === 1,
     supportsStreaming: true,
@@ -244,7 +248,7 @@ function mapModelRow(r: {
 export function listStoredModels(opts?: { includeRetired?: boolean }): ModelInfo[] {
   const rows = getDb()
     .prepare(
-      `SELECT id, provider_id, upstream_id, display_name, context_length,
+      `SELECT id, provider_id, upstream_id, display_name, context_length, max_completion_tokens,
               supports_tools, supports_vision, is_free, priority, enabled,
               coding_score, free_tier_kind, rpm, rpd, tpm, tpd,
               retired_at, last_seen_at, source
@@ -471,6 +475,13 @@ export async function refreshProviderModels(providerId: ProviderId): Promise<num
     try {
       const models = await listModels(baseUrl, key.apiKey, def.extraHeaders);
       for (const m of models) {
+        const arch = m.architecture as { output_modalities?: string[] } | undefined;
+        const capabilities = m.capabilities as { chat?: boolean } | undefined;
+        if (m.active === false || m.supports_chat === false || capabilities?.chat === false ||
+            (Array.isArray(arch?.output_modalities) && !arch.output_modalities.includes("text"))) {
+          markModelRetiredByError(providerId, m.id, "Not available for chat");
+          continue;
+        }
         const isFree = inferIsFree(providerId, m.id);
         if (!modelPassesFreeFilter(providerId, m.id, isFree)) continue;
         const meta = extractUpstreamMeta(m as { id: string; [k: string]: unknown });
@@ -489,6 +500,9 @@ export async function refreshProviderModels(providerId: ProviderId): Promise<num
           providerId,
           upstreamId: m.id,
           displayName: m.id,
+          maxCompletionTokens: [m.max_completion_tokens, m.max_output_tokens,
+            (m.top_provider as Record<string, unknown> | undefined)?.max_completion_tokens]
+            .find((v): v is number => typeof v === "number" && Number.isSafeInteger(v) && v > 0),
           contextLength: enriched.contextLength,
           supportsTools: enriched.supportsTools,
           supportsVision: enriched.supportsVision,
@@ -543,8 +557,20 @@ export function setModelPriorities(orderedIds: string[]): void {
   orderedIds.forEach((id, index) => stmt.run(index + 1, id));
 }
 
+// Apply at read time too, so existing databases cannot route stale speech/safety entries.
+const nonChat = /whisper|transcri|embed|rerank|moderation|guard|orpheus|speech|audio|(?:^|[-/_.])(tts|stt|asr|ocr|bge|clip|flux|dall-e|imagen|image-gen|video)(?:$|[-/_.])/i;
+
 export function getRoutableModels(opts?: { wantsTools?: boolean }): ModelInfo[] {
-  return listStoredModels().filter((m) => {
+  return listStoredModels().map(m => {
+    if (m.providerId !== "groq") return m;
+    const oss = /^openai\/gpt-oss-(120|20)b$/.test(m.upstreamId);
+    const qwen = m.upstreamId === "qwen/qwen3.8-27b";
+    if (oss || qwen) return { ...m, supportsTools: true, contextLength: m.contextLength ?? 131072,
+      maxCompletionTokens: m.maxCompletionTokens ?? (oss ? 65536 : 16384) };
+    if (/^(allam-|groq\/compound)/.test(m.upstreamId)) return { ...m, supportsTools: false };
+    return m;
+  }).filter((m) => {
+    if (nonChat.test(m.upstreamId)) return false;
     if (!m.enabled || m.retiredAt) return false;
     if (!providerAllowsFreeOnly(m.providerId)) return false;
     if (!modelPassesFreeFilter(m.providerId, m.upstreamId, m.isFree)) return false;

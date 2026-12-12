@@ -136,6 +136,7 @@ export interface ModelInfo {
   upstreamId: string;
   displayName: string;
   contextLength: number | null;
+  maxCompletionTokens?: number | null;
   supportsTools: boolean | null;
   supportsVision: boolean | null;
   supportsStreaming: boolean;
