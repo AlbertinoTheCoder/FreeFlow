@@ -32,7 +32,7 @@ FreeFlow runs on your PC. Connect a provider, then point Claude Code or another 
 
 Download [FreeFlow.exe](https://github.com/AlbertinoTheCoder/FreeFlow/releases/latest/download/FreeFlow.exe) and [SHA256SUMS.txt](https://github.com/AlbertinoTheCoder/FreeFlow/releases/latest/download/SHA256SUMS.txt) to the same folder. The portable app needs no separate Node.js, Python, or Docker installation.
 
-The v0.1.0 executable is unsigned, so Windows SmartScreen may display a warning. In PowerShell, open the download folder and compare the two hashes before running it.
+The v0.1.1 executable is unsigned, so Windows SmartScreen may display a warning. In PowerShell, open the download folder and compare the two hashes before running it.
 
 ```powershell
 (Get-FileHash .\FreeFlow.exe -Algorithm SHA256).Hash
@@ -61,7 +61,7 @@ To undo setup, choose **Restore previous config**. For manual configuration, use
 
 ## Desktop screenshots
 
-These captures show the local Windows build used for testing. The provider catalog and styling differ from v0.1.0. Key previews and the local settings path are hidden.
+These screenshots show FreeFlow on Windows. Key previews and the local settings path are hidden.
 
 | Connect a provider | Set up Claude Code |
 | --- | --- |
@@ -79,11 +79,16 @@ Use **Add API Key** to see the providers available in your build. The [source ca
 
 FreeFlow also offers setup help under **Integrations**. For clients that accept an OpenAI-compatible base URL, use `http://127.0.0.1:8787/v1` and the local gateway key. Check that the client supports chat completions and the tool calls you need.
 
-## What has been tested
+## What's new in v0.1.1
 
-**Published v0.1.0** · The [Windows release](https://github.com/AlbertinoTheCoder/FreeFlow/releases/tag/v0.1.0) includes the portable executable and checksum file. The downloaded executable matched the published SHA-256. The download badge counts all release assets, including checksum files.
+[FreeFlow v0.1.1](https://github.com/AlbertinoTheCoder/FreeFlow/releases/tag/v0.1.1) improves Claude Code routing, Windows startup, and dashboard scrolling. The download badge counts all release assets, including checksum files.
 
-**Local Windows build, beyond v0.1.0** · These results describe local changes that are not in the published executable or this documentation commit.
+- FreeFlow checks model output limits and estimates remaining context for every route. It filters out speech, embedding, and safety models, prioritizes tool-capable models, and preserves tool results across turns.
+- Streaming can fall back before the first response reaches the client. The gateway reports upstream errors and honors rate-limit cooldowns.
+- With Groq as the only routable provider and `freeOnly` on, Claude Code setup and launch use simple mode to reduce prompt overhead. This keeps Bash, file reading, and editing. If upgrading, quit the previous tray instance, open v0.1.1, and repeat **One-click setup** to update your settings.
+- The portable app bundles the gateway dependencies and reports early startup failures. The dashboard uses dark, rounded scrollbars in nested panes and on both axes.
+
+### Verification
 
 - Claude Code streamed a live Groq response, read a file through a tool call, and recalled its contents in a resumed conversation. A simulated first-model failure fell back to a live GPT-OSS 20B response.
 - Routing tests covered output caps, estimated remaining context, incompatible model filtering, HTTP 400/401/429 errors, and rate-limit cooldowns. All 29 automated tests passed.
@@ -100,7 +105,7 @@ The live workflow used Groq and Claude Code. Other providers and agent integrati
 | Claude Code reports an authentication error | Run **One-click setup** again, check the bare gateway URL, and restart Claude Code. |
 | A small prompt hits a token limit | Start a new session. For Groq, try `$env:CLAUDE_CODE_SIMPLE = "1"` in PowerShell before running `claude`. This reduces the prompt and tool set. |
 | Rate limited | Wait for the provider’s retry interval. Check [Groq’s limits](https://console.groq.com/docs/rate-limits) or your provider dashboard before retrying. |
-| A 529 or overload message keeps returning | Check **Request log** for upstream errors. In v0.1.0, an oversized output request or incompatible model can look like overload. |
+| A 529 or overload message keeps returning | Check **Request log** for upstream errors. If you upgraded, quit older tray instances and confirm that local health reports version `0.1.1`. |
 
 ## Security & privacy
 
